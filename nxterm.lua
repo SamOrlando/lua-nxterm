@@ -21,7 +21,7 @@ local bel = char(7)
 local no_color = os.getenv("NO_COLOR") ~= nil
 
 local nxterm = { -- nxterm vtwtf
-	_VERSION     = 'lua-nxterm 0.3.1',
+	_VERSION     = 'lua-nxterm 0.4.0',
 	_DESCRIPTION = 'NXTerminal Handling, Escape Sequences, Cursor, colors and stuff...',
 	_COPYRIGHT   = 'Copyright (C) Sam Orlando 2024-2026 - MIT',
 	-- options

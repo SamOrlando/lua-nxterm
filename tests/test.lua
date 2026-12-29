@@ -23,7 +23,7 @@ end
 local sc = nxterm.color
 
 -- metadata
-eq('version', nxterm._VERSION, 'lua-nxterm 0.3.1')
+eq('version', nxterm._VERSION, 'lua-nxterm 0.4.0')
 eq('colour alias', nxterm.colour, sc)
 eq('clear alias', nxterm.clear, nxterm.erase)
 

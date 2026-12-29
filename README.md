@@ -54,6 +54,7 @@ No ncurses. No C bindings. Just escape sequences that work on xterm-compatible t
 | **Mouse** | normal tracking + SGR reporting |
 | **OSC** | title, hyperlinks (OSC 8), cwd (OSC 7), progress bar (OSC 9;4), bell |
 | **Environment** | respects [`NO_COLOR`](https://no-color.org/); runtime `nxterm.strip = true` |
+| **nxtui** | panels, box drawing, colored table dump, [cli-spinners](https://github.com/sindresorhus/cli-spinners), [cli-kit bars](https://github.com/benjilx/cli-kit/blob/main/bars.js) |
 
 ---
 
@@ -70,14 +71,17 @@ From source:
 ```sh
 git clone https://github.com/SamOrlando/lua-nxterm.git
 cd lua-nxterm
-luarocks make rockspecs/lua-nxterm-0.3.1-1.rockspec
+luarocks make rockspecs/lua-nxterm-0.4.0-1.rockspec
 ```
 
-Or vendor the single file `nxterm.lua` next to your script:
+Or vendor the files next to your script. `nxterm.lua` is enough for colors and cursor control. Add `nxtui.lua` and either `spinners.json` or `nxterm_spinners.lua` when you want panels and spinners. Add `nxtui_bars.lua` as well for progress bars.
 
 ```text
 your-app/
   nxterm.lua
+  nxtui.lua
+  nxtui_bars.lua
+  spinners.json
   main.lua
 ```
 
@@ -89,7 +93,16 @@ Pure Lua 5.1 – 5.4 and LuaJIT, no dependencies. Optional: Unix `stty` for fast
 
 ![example output](docs/images/example.png)
 
-Runnable examples live in [`examples/`](examples/) (`lua examples/basic.lua`, `lua examples/showcase.lua` for an animated truecolor demo). Every public function is documented in [`docs/reference.md`](docs/reference.md).
+Runnable examples live in [`examples/`](examples/):
+
+```sh
+lua examples/basic.lua       # colors and links
+lua examples/nxtui.lua       # one screen per nxtui function
+lua examples/demo.lua        # colors, a few bars, then all 116 spinners
+lua examples/showcase.lua    # animated truecolor patterns
+```
+
+Every nxterm function is documented in [`docs/reference.md`](docs/reference.md). nxtui is documented in [`docs/nxtui.md`](docs/nxtui.md).
 
 ---
 
@@ -391,6 +404,32 @@ nxterm
 └── size()
 ```
 
+`nxtui` is a second module. It is not inside the `nxterm` table.
+
+---
+
+## nxtui
+
+```lua
+local nxtui = require('nxtui')
+
+local panel = nxtui.panel({
+  x = 2, y = 2, w = 36, h = 8, visible = true, title = 'Status',
+  style = { border = 'double', color = { border = 'cyan' } },
+})
+io.write(panel:render())
+
+local spin = nxtui.spinner({ name = 'dots', text = 'loading', color = 'cyan' })
+io.write(spin:render())
+```
+
+Panels, `draw.rect` / `hline` / `vline`, `dump` / `print_table`, and the spinner all return strings (except `print_table`, which writes). A border is `0` (no box), a name from `nxtui.borders` (`'light'`, `'rounded'`, `'ascii'`, `'heavy'`, and the rest), or one of those glyph rows. Spinner frames are the MIT [cli-spinners](https://github.com/sindresorhus/cli-spinners) set, parsed from `spinners.json`. Bars are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set (`nxtui.bar`, 52 names). The full contract, border styles, and the line-ownership rule for `render` are in [`docs/nxtui.md`](docs/nxtui.md).
+
+```sh
+lua examples/nxtui.lua
+lua examples/demo.lua
+```
+
 ---
 
 ## Practical examples
@@ -471,14 +510,20 @@ return require('nxterm')
 ## Tests
 
 ```sh
-lua tests/test.lua                      # any of lua5.1 … lua5.4, luajit
+lua tests/test.lua                      # nxterm, any of lua5.1 … lua5.4, luajit
+lua tests/test_nxtui.lua                # panels, drawing, dump, spinners, bars
 lua tests/test_ansicolors_compat.lua    # comparison with ansicolors (luarocks install ansicolors)
-luarocks test                           # via the rockspec
+luarocks test                           # test.lua and test_nxtui.lua
 ```
 
 ---
 
 ## Changes
+
+### 0.4.0
+
+- `nxtui` ships with the rock: panels, box drawing, a colored table dump, and spinners loaded from `spinners.json` ([cli-spinners](https://github.com/sindresorhus/cli-spinners), MIT). `nxterm_spinners.lua` is the fallback copy used when the JSON file is not beside the module. Progress bars are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set in `nxtui_bars.lua` (Ben Gordon, MIT).
+- nxterm escape sequences are unchanged.
 
 ### 0.3.1
 
