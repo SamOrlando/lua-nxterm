@@ -158,9 +158,7 @@ local cached_names
 
 function M.sorted_names()
 	if cached_names then return cached_names end
-	local map = nxtui.spinners()
-	local names = {}
-	for name in pairs(map) do names[#names + 1] = name end
+	local names = nxtui.spinners()
 	table.sort(names)
 	cached_names = names
 	return names

@@ -13,7 +13,7 @@ Notation: `CSI` = `ESC [`, `OSC` = `ESC ]`, `BEL` = `\7`.
 | `nxterm._VERSION` | `'lua-nxterm 0.4.0'` |
 | `nxterm.strip` | `true` when `NO_COLOR` is set at load time. When `true`, all SGR output (colour/style) becomes `''` and `link()` returns plain text. May be changed at runtime. |
 
-Panels, box drawing, a colored table dump, and spinners live in the companion module [`nxtui`](nxtui.md) (`require('nxtui')`).
+Panels, box drawing, a colored table dump, spinners, bars, charts, and text effects live in the companion module [`nxtui`](nxtui.md) (`require('nxtui')`).
 
 ## Colours and styles (SGR)
 

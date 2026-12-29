@@ -30,26 +30,6 @@ local function errmsg(fn)
 end
 
 local function set(x, y) return CSI .. y .. ';' .. x .. 'H' end
-local function same(a, b)
-	if type(a) ~= type(b) then return false end
-	if type(a) ~= 'table' then return a == b end
-	local n = 0
-	for k, v in pairs(a) do
-		n = n + 1
-		if not same(v, b[k]) then return false end
-	end
-	local m = 0
-	for _ in pairs(b) do m = m + 1 end
-	return n == m
-end
-
-local function write_tmp(text)
-	local name = os.tmpname()
-	local f = assert(io.open(name, 'w'))
-	f:write(text)
-	f:close()
-	return name
-end
 
 -- metadata
 eq('version', nxtui._VERSION, 'lua-nxterm 0.4.0')
@@ -266,47 +246,31 @@ do
 	nxterm.strip = false
 end
 
--- spinners.json
+-- spinners
 do
-	local json_path = dir .. '/spinners.json'
-	local loaded = nxtui.load_spinners(json_path)
-	local n = 0
-	for _ in pairs(loaded) do n = n + 1 end
-	eq('spinner count', n, 116)
-	eq('dots interval', loaded.dots.interval, 80)
-	eq('dots length', #loaded.dots.frames, 10)
-	eq('dots first', loaded.dots.frames[1], '⠋')
-	eq('dots last', loaded.dots.frames[10], '⠏')
+	local names = nxtui.spinners()
+	eq('spinner count', #names, 116)
+	eq('spinner first', names[1], 'dots')
+	eq('spinner last', names[116], 'done')
+	names[1] = 'nope'
+	eq('spinner order copy', nxtui.spinners()[1], 'dots')
+	local dots = nxtui.spinners('dots')
+	eq('dots interval', dots.interval, 80)
+	eq('dots length', #dots.frames, 10)
+	eq('dots first', dots.frames[1], '⠋')
+	eq('dots last', dots.frames[10], '⠏')
 
 	local slash = false
-	for _, fr in ipairs(loaded.line.frames) do
+	for _, fr in ipairs(nxtui.spinners('line').frames) do
 		if fr == '\\' then slash = true end
 	end
 	eq('backslash frame', slash, true)
 
 	local ideo = string.char(0xE3, 0x80, 0x80)
-	eq('ideographic space', loaded.fistBump.frames[1]:find(ideo, 1, true) ~= nil, true)
+	eq('ideographic space', nxtui.spinners('fistBump').frames[1]:find(ideo, 1, true) ~= nil, true)
 
-	eq('default load matches file', same(nxtui.load_spinners(), loaded), true)
-
-	local embedded = require('nxterm_spinners')
-	eq('embedded is string', type(embedded), 'string')
-	local tmp = write_tmp(embedded)
-	local from_embedded = nxtui.load_spinners(tmp)
-	os.remove(tmp)
-	eq('embedded matches file', same(from_embedded, loaded), true)
-
-	eq('spinners dots', same(nxtui.spinners('dots'), loaded.dots), true)
 	local unknown = errmsg(function() nxtui.spinners('no-such-spinner-xyz') end)
 	eq('unknown name', unknown:find("unknown spinner 'no-such-spinner-xyz'", 1, true) ~= nil, true)
-
-	local bad = write_tmp('{"dots":{"interval":"fast","frames":["a"]}}')
-	local bad_err = errmsg(function() nxtui.load_spinners(bad) end)
-	os.remove(bad)
-	eq('bad interval names spinner', bad_err:find("spinner 'dots'", 1, true) ~= nil, true)
-
-	local missing = errmsg(function() nxtui.load_spinners(dir .. '/no-such-spinners.json') end)
-	eq('missing file', missing:find('cannot read spinners', 1, true) ~= nil, true)
 
 	local s = nxtui.spinner({ name = 'dots', text = 'load', color = 'cyan' })
 	eq('frame 1', s:frame(1), '⠋')
@@ -425,6 +389,453 @@ do
 	end
 	nxterm.strip = false
 	eq('every bar renders', smoke, true)
+end
+
+-- charts. Goldens are cli-kit charts.js with color off (Ben Gordon, MIT).
+do
+local gold = {
+	['line'] = [===[
+           ⡠⠒⠑⠢⢄
+        ⢀⠤⠋     ⠉⠒⠤⡀                  ⣀⡠
+     ⢀⡠⠊⠁          ⠈⠑⠢⣀         ⢀⣀⠤⠔⠊⠉
+  ⢀⡠⠒⠁                 ⠉⠒⢄⡀⣀⡠⠴⠒⠉⠁
+⡠⠔⠁                       ⠈]===],
+	['line-wh'] = [===[
+   ⡠⠢⢄     ⢀
+⢀⠔⠉   ⠓⢄⠤⠒⠊⠁
+⠁]===],
+	['line-one'] = [===[
+
+
+⡀]===],
+	['line-flat'] = [===[
+
+
+⣀⣀⣀⣀⣀⣀⣀⣀]===],
+	['line-low0'] = [===[
+
+⠤⠤⠤⠤⠤⠤⠤⠤
+]===],
+	['cols'] = [===[
+   █   ▁
+   █   █
+ ▃ █ ▆ █
+ █ █ █ █]===],
+	['cols-neg'] = [===[
+   ▁ █
+   █ █
+ ▁ █ █]===],
+	['candles-down'] = [===[
+ │
+ ░
+ ░
+
+]===],
+	['heat'] = [===[
+·░▒▒
+▒██░
+·░▒█
+█▒░·
+▒▒▒▒]===],
+	['bars'] = [===[
+mon ████████
+tue ████████████▋
+wed ████
+thu ████████████████
+fri]===],
+	['bars-long'] = [===[
+wednes █▉
+thu    █████]===],
+	['ring0'] = [===[
+  ⣠⠖⠚⠉⠓⠲⣄
+ ⡞⠁     ⠈⢳
+⢸⡁       ⢈⡇
+ ⢧⡀     ⢀⡼
+  ⠙⠦⢤⣀⡤⠴⠋]===],
+	['ring'] = [===[
+  ⣠⠖⠚⢹⣿⣶⣤⡀
+ ⡞⠁   ⠈⠙⣿⣷⡀
+⢸⡁      ⢸⣿⡇
+ ⢧⣴⣄⡀ ⢀⣠⣿⡿⠁
+ ⠈⠛⠿⣿⣿⣿⠿⠛⠁]===],
+	['ring1'] = [===[
+ ⢀⣴⣶⣿⣶⣦⡀
+⢀⣿⡏   ⢹⣿⡀
+⠈⣿⣇   ⣸⣿⠁
+ ⠈⠻⠿⣿⠿⠟⠁]===],
+	['demo-0'] = [===[
+line           $186   columns          34
+                         ▂
+⣠⠒⠒⠢⢄   ⢀⣀               █ ▅ ▄ ▆
+     ⠉⠉⠉⠁ ⠑⢦      ⡰    ▄ █ █ █ █
+            ⠱⡀   ⡜⠁    █ █ █ █ █ ▇   ▃ ▇
+             ⠈⠢⠤⠊      █ █ █ █ █ █ ▃ █ █
+
+candles        98.1   heat            145
+ │ │ │ │ █ █ ░        ▒██████▒░░····░░░░▒
+ █ ░ ░ █ █ │ ░ ░      ▒▒▒▒▒▒▒▒░▒▒▒▒████▒▒
+ █   │ │     │ ░ █    ▒░░······░░▒█████▒▒
+               │ │    █▒░░····░░░░▒░░░░·░
+                      ▒░░░▒▒▒████▒▒░░····
+
+bars            45h   ring            65%
+mon ██████▌                 ⣠⠖⠚⢹⣿⣶⣤⡀
+tue ███████████▏           ⡞⠁   ⠈⠙⣿⣷⡀
+wed ██████▉               ⢸⡁      ⢸⣿⡇
+thu ████▎                  ⢧⣴⣄⡀ ⢀⣠⣿⡿⠁
+fri ████▉                  ⠈⠛⠿⣿⣿⣿⠿⠛⠁]===],
+}
+	local prev = nxterm.strip
+	nxterm.strip = true
+
+	local function plain(name, data, opt)
+		opt = opt or {}
+		opt.name = name
+		opt.data = data
+		return nxtui.chart(opt):render()
+	end
+
+	local function split_lines(text)
+		local lines, start, n = {}, 1, #text
+		while true do
+			local nl = text:find('\n', start, true)
+			if not nl then
+				lines[#lines + 1] = text:sub(start)
+				break
+			end
+			lines[#lines + 1] = text:sub(start, nl - 1)
+			start = nl + 1
+		end
+		return lines
+	end
+
+	local function strip_sgr(s)
+		return (s:gsub('\27%[[0-9;]*m', ''))
+	end
+
+	local names = nxtui.charts()
+	eq('chart count', #names, 6)
+	eq('chart order', table.concat(names, ','), 'line,columns,candles,heat,bars,ring')
+	names[1] = 'nope'
+	eq('chart order copy', nxtui.charts()[1], 'line')
+	local unknown = errmsg(function() nxtui.chart({ name = 'no-such-chart' }) end)
+	eq('unknown chart', unknown:find("unknown chart 'no-such-chart'", 1, true) ~= nil, true)
+
+	local fresh = nxtui.chart()
+	eq('default chart', fresh.name, 'line')
+	eq('default chart width', fresh.width, 40)
+	eq('default chart height', fresh.height, 5)
+	eq('default chart low', fresh.low, nil)
+	local zero = nxtui.chart({ low = 0, high = 0, width = 'wide', height = 'tall', data = { 1, 2 } })
+	eq('chart low zero', zero.low, 0)
+	eq('chart high zero', zero.high, 0)
+	eq('chart width fallback', zero.width, 40)
+	eq('chart height fallback', zero.height, 5)
+	eq('chart high zero renders', type(zero:render()), 'string')
+
+	eq('chart empty line', plain('line', {}), '')
+	eq('chart empty nil', plain('line', nil), '')
+	eq('chart empty bars', plain('bars', {}), '')
+	eq('chart ring nil', plain('ring', nil), gold['ring0'])
+
+	eq('chart line', plain('line', { 3, 9, 4, 7 }), gold['line'])
+	eq('chart line wh', plain('line', { 3, 9, 4, 7 }, { width = 12, height = 3, low = 0, high = 10 }), gold['line-wh'])
+	eq('chart line one', plain('line', { 4 }, { width = 6, height = 3 }), gold['line-one'])
+	eq('chart line flat', plain('line', { 5, 5, 5 }, { width = 8, height = 3 }), gold['line-flat'])
+	eq('chart line low', plain('line', { 5, 5, 5 }, { width = 8, height = 3, low = 0, high = 10 }), gold['line-low0'])
+	eq('chart columns', plain('columns', { 3, 9, 4, 7 }, { width = 20, height = 4 }), gold['cols'])
+	eq('chart columns negative', plain('columns', { -2, 5, 8 }, { width = 10, height = 3 }), gold['cols-neg'])
+	local candles = { { 10, 14, 9, 12 }, { 12, 13, 8, 9 }, { 9, 11, 7, 10 }, { 10, 15, 8, 14 }, { 14, 16, 11, 12 }, { 12, 13, 9, 11 } }
+	eq('chart candle down', plain('candles', { { 12, 14, 8, 9 } }, { width = 4, height = 5, low = 0, high = 16 }), gold['candles-down'])
+	local heat = { { 1, 2, 3, 4 }, { 4, 5, 6, 2 }, { 0, 2, 4, 6 }, { 6, 4, 2, 0 }, { 3, 3, 3, 3 } }
+	eq('chart heat', plain('heat', heat, { width = 10, height = 9, low = 0, high = 6 }), gold['heat'])
+	eq('heat ignores height', plain('heat', heat, { width = 10, height = 1, low = 0, high = 6 }), gold['heat'])
+	local series = { { 'mon', 6 }, { 'tue', 9.5 }, { 'wed', 3 }, { 'thu', 12 }, { 'fri', 0 } }
+	eq('chart hbars', plain('bars', series, { width = 20, height = 9 }), gold['bars'])
+	eq('hbars ignore height', plain('bars', series, { width = 20, height = 1 }), gold['bars'])
+	eq('chart hbars long', plain('bars', { { 'wednesday', 3 }, { 'thu', 8 } }, { width = 12 }), gold['bars-long'])
+	eq('chart hbars points', plain('bars', { { '█abc', 3 }, { 'x', 1 } }, { width = 8, low = 0, high = 4 }), '█abc ██▎\nx    ▊')
+	eq('chart ring 0', plain('ring', 0, { width = 40, height = 5 }), gold['ring0'])
+	eq('chart ring', plain('ring', 0.65, { width = 3, height = 5 }), gold['ring'])
+	eq('ring ignores width', plain('ring', 0.65, { width = 80, height = 5 }), gold['ring'])
+	eq('chart ring full', plain('ring', 1, { width = 9, height = 4 }), gold['ring1'])
+	eq('chart width floor',
+		plain('heat', { { 1, 2, 3, 4, 5 } }, { width = 4.9, low = 0, high = 5 }),
+		plain('heat', { { 1, 2, 3, 4, 5 } }, { width = 4, low = 0, high = 5 }))
+	local at_one = plain('columns', { 3 }, { width = 0, height = 1 })
+	eq('chart width at least one', at_one, plain('columns', { 3 }, { width = 1, height = 1 }))
+	eq('chart width zero draws', at_one ~= '', true)
+
+	local body = plain('line', { 1, 2 }, { width = 4, height = 2 })
+	local parts = {}
+	for i, line in ipairs(split_lines(body)) do
+		parts[i] = set(5, 5 + i) .. line .. CSI .. '0K'
+	end
+	local placed = nxtui.chart({ name = 'line', data = { 1, 2 }, width = 4, height = 2, x = 5, y = 6 })
+	eq('chart cursor', placed:render(), table.concat(parts))
+	eq('chart cursor has no newline', placed:render():find('\n', 1, true), nil)
+	eq('chart one coordinate',
+		nxtui.chart({ name = 'columns', data = { 1 }, width = 1, height = 1, x = 2 }):render(),
+		plain('columns', { 1 }, { width = 1, height = 1 }))
+
+	local moving = nxtui.chart({ name = 'columns', data = { 1, 2 }, width = 4, height = 2 })
+	local before = moving:render()
+	moving.data = { 8, 1 }
+	eq('chart data updates', moving:render() == before, false)
+
+	eq('demo 0', nxtui.chart_demo(0), gold['demo-0'])
+	eq('demo default', nxtui.chart_demo(), gold['demo-0'])
+	eq('demo moves', nxtui.chart_demo(1.5) == gold['demo-0'], false)
+	local _, newlines = gold['demo-0']:gsub('\n', '')
+	eq('demo lines', newlines, 19)
+	eq('chart strip has no esc', plain('line', { 3, 9, 4, 7 }):find('\27', 1, true), nil)
+	eq('demo strip has no esc', nxtui.chart_demo(0):find('\27', 1, true), nil)
+
+	nxterm.strip = false
+	local wick = nxtui.chart({
+		name = 'candles', data = { { 12, 14, 8, 9 } }, width = 4, height = 5, low = 0, high = 16,
+	}):render()
+	eq('candle dim', wick:find(CSI .. '2m', 1, true) ~= nil, true)
+	eq('candle wick glyph', wick:find('│', 1, true) ~= nil, true)
+	eq('candle dim glyphs', strip_sgr(wick), gold['candles-down'])
+	local label = nxtui.chart({ name = 'bars', data = { { 'mon', 0 } }, width = 10, low = 0, high = 1 }):render()
+	eq('hbar label dim', label:find(CSI .. '2mmon ', 1, true) ~= nil, true)
+	eq('demo title dim', nxtui.chart_demo(0):find(CSI .. '2mline' .. CSI .. '0m', 1, true) ~= nil, true)
+	nxterm.strip = true
+	eq('hbar label strips', plain('bars', { { 'mon', 0 } }, { width = 10, low = 0, high = 1 }), 'mon')
+
+	local samples = {
+		line = { 3, 9, 4, 7 },
+		columns = { 3, 9, 4, 7 },
+		candles = candles,
+		heat = heat,
+		bars = series,
+		ring = 0.65,
+	}
+	local smoke = true
+	for _, name in ipairs(nxtui.charts()) do
+		if type(plain(name, samples[name], { width = 12, height = 4 })) ~= 'string' then smoke = false end
+	end
+	eq('every chart renders', smoke, true)
+	nxterm.strip = prev
+end
+
+-- Text effects. Pictures are effect() and textRows() from cli-kit print.js.
+do
+	local prev = nxterm.strip
+	nxterm.strip = true
+
+	local gold = {
+		['typewriter-0'] = [===[
+█]===],
+		['typewriter-0.4'] = [===[
+hel█]===],
+		['flip-0'] = [===[
+zvbzb, gwyri]===],
+		['flip-0.4'] = [===[
+fbhfh, mcexo]===],
+		['decode-0'] = [===[
+#$*>+/ ?&&#>]===],
+		['decode-0.4'] = [===[
+he!&/+ =+!&=]===],
+		['slide-0'] = [===[
+··············hello, world]===],
+		['slide-0.4'] = [===[
+··hello, world]===],
+		['unfold-0'] = [===[
+     []]===],
+		['unfold-0.4'] = [===[
+  [lo, wo]]===],
+		['squeeze-0'] = [===[
+h e l l o ,   w o r l d]===],
+		['squeeze-0.4'] = [===[
+h el l o,   w or l d]===],
+		['wave-0'] = [===[
+hello, world]===],
+		['wave-0.4'] = [===[
+heLLO, world]===],
+		['fade-0'] = '',
+		['fade-0.4'] = [===[
+hello,]===],
+		['highlight-0'] = '',
+		['highlight-0.4'] = [===[
+hello, wo]===],
+		['shuffle-0'] = [===[
+wdhlrl elo,o]===],
+		['shuffle-0.4'] = [===[
+hewlrl dlo,o]===],
+		['glitch-0'] = [===[
+he*!>, worl!]===],
+		['glitch-0.4'] = [===[
+!#llo/ $#rl>]===],
+		['rain-0'] = '',
+		['rain-0.4'] = [===[
+ .  __ . ·..]===],
+		['typewriter-1.2'] = [===[
+hello, wor█]===],
+		['typewriter-1.5'] = [===[
+hello, world]===],
+		['highlight-c'] = [===[
+[7mhello, wo[27m]===],
+		['glitch-c'] = [===[
+he[38;5;80m$[39mlo, world]===],
+		['decode-t0'] = [===[
+h$*>+/ ?&&#>]===],
+		['decode-t7'] = [===[
+h$*/#% $!<!?]===],
+		['rows-0'] = [===[
+typewriter   hello, █
+flip         hdjik, ofhaq
+decode       hello, ?&&#>
+slide        ······hello, world
+unfold         [lo, wo]
+squeeze      h e l l o ,   w o r l d
+wave         hello, wORLd
+fade         hello, wo
+highlight    hello, world
+shuffle      hewlrl dlo,o
+glitch       he*!>, worl!
+rain         ·e.·o, w _ld]===],
+		['rows-40'] = [===[
+typewriter   hello, world█
+flip         hello, world
+decode       hello, world
+slide        hello, world
+unfold       hello, world
+squeeze      hello, world
+wave         hello, WOrld
+fade         hello, world
+highlight    hello, world
+shuffle      hello, world
+glitch       hello, world
+rain         hello, world]===],
+		['rows-c-0'] = [===[
+[38;5;244mtypewriter   [39mhello, █
+[38;5;244mflip         [39mh[38;5;245mdjik,[39m [38;5;245mofhaq[39m
+[38;5;244mdecode       [39mhello, [38;5;243m?&&#>[39m
+[38;5;244mslide        [39m[38;5;238m······[39mhello, world
+[38;5;244munfold       [39m  [38;5;244m[[39mlo, wo[38;5;244m][39m
+[38;5;244msqueeze      [39mh e l l o ,   w o r l d
+[38;5;244mwave         [39m[38;5;247mhello, w[39mORL[38;5;247md[39m
+[38;5;244mfade         [39mhel[38;5;249ml[39m[38;5;245mo,[39m[38;5;240m w[39m[38;5;236mo[39m
+[38;5;244mhighlight    [39mhello[7m, world[27m
+[38;5;244mshuffle      [39mhe[38;5;245mwlrl[39m [38;5;245mdlo,o[39m
+[38;5;244mglitch       [39mhe[38;5;80m*![39m[38;5;203m>[39m, worl[38;5;80m![39m
+[38;5;244mrain         [39m[38;5;247m·[39me[38;5;247m.·[39mo, w [38;5;247m_[39mld]===],
+	}
+
+	local function line(name, text, at, tick)
+		return nxtui.print({ name = name, text = text }):render(at, tick)
+	end
+
+	local names = nxtui.prints()
+	eq('print count', #names, 12)
+	eq('print order', table.concat(names, ','), 'typewriter,flip,decode,slide,unfold,squeeze,wave,fade,highlight,shuffle,glitch,rain')
+	names[1] = 'nope'
+	eq('print order copy', nxtui.prints()[1], 'typewriter')
+	local unknown = errmsg(function() nxtui.print({ name = 'no-such-print' }) end)
+	eq('unknown print', unknown:find("unknown print 'no-such-print'", 1, true) ~= nil, true)
+
+	local fresh = nxtui.print()
+	eq('default print name', fresh.name, 'typewriter')
+	eq('default print text', fresh.text, 'hello, world')
+	eq('empty print text', nxtui.print({ text = '' }).text, '')
+	eq('nil print opt', nxtui.print(nil).name, 'typewriter')
+
+	local hello = 'h\195\169llo'
+	eq('seconds typewriter', fresh:seconds(), 12 * 0.125)
+	eq('seconds flip', nxtui.print({ name = 'flip' }):seconds(), 0.5 + 12 * 0.08)
+	eq('seconds decode', nxtui.print({ name = 'decode' }):seconds(), 0.3 + 12 * 0.1)
+	eq('seconds slide', nxtui.print({ name = 'slide' }):seconds(), 0.9)
+	eq('seconds unfold', nxtui.print({ name = 'unfold' }):seconds(), 0.9)
+	eq('seconds squeeze', nxtui.print({ name = 'squeeze' }):seconds(), 1.1)
+	eq('seconds wave', nxtui.print({ name = 'wave' }):seconds(), 1.5)
+	eq('seconds fade', nxtui.print({ name = 'fade' }):seconds(), 0.6 + 12 * 0.07)
+	eq('seconds highlight', nxtui.print({ name = 'highlight' }):seconds(), 1.25)
+	eq('seconds shuffle', nxtui.print({ name = 'shuffle' }):seconds(), 0.25 + 12 * 0.08)
+	eq('seconds glitch', nxtui.print({ name = 'glitch' }):seconds(), 1.3)
+	eq('seconds rain', nxtui.print({ name = 'rain' }):seconds(), 1.25)
+	eq('seconds empty', nxtui.print({ name = 'typewriter', text = '' }):seconds(), 0)
+	eq('seconds code points', nxtui.print({ name = 'typewriter', text = hello }):seconds(), 5 * 0.125)
+	eq('unicode render', type(nxtui.print({ name = 'wave', text = hello }):render(0.2)), 'string')
+
+	eq('newline kept', nxtui.print({ name = 'fade', text = 'a\nb' }):render(10), 'a\nb')
+	eq('newline length', nxtui.print({ name = 'typewriter', text = 'a\nb' }):seconds(), 3 * 0.125)
+	eq('finished spaces', nxtui.print({ name = 'slide', text = 'hi  ' }):render(5), 'hi  ')
+
+	local moving = nxtui.print({ name = 'slide', text = 'ab' })
+	eq('text before', moving:render(5), 'ab')
+	moving.text = 'xyz'
+	eq('text after', moving:render(5), 'xyz')
+
+	local done = true
+	for _, name in ipairs(nxtui.prints()) do
+		local w = nxtui.print({ name = name, text = 'hello, world' })
+		if w:render(5) ~= 'hello, world' then done = false end
+		if type(w:render(0)) ~= 'string' then done = false end
+		if type(w:seconds()) ~= 'number' then done = false end
+	end
+	eq('every print finishes', done, true)
+
+	for _, name in ipairs(nxtui.prints()) do
+		for _, at in ipairs({ 0, 0.4 }) do
+			local key = name .. '-' .. (at == 0 and '0' or '0.4')
+			eq('print ' .. key, line(name, 'hello, world', at), gold[key])
+		end
+	end
+	eq('print typewriter-1.2', line('typewriter', 'hello, world', 1.2), gold['typewriter-1.2'])
+	eq('print typewriter-1.5', line('typewriter', 'hello, world', 1.5), gold['typewriter-1.5'])
+	eq('print typewriter done', gold['typewriter-1.5'], 'hello, world')
+	eq('at default', nxtui.print({ name = 'typewriter' }):render(), gold['typewriter-0'])
+	eq('at fallback', nxtui.print({ name = 'typewriter', text = 'hello, world' }):render('nope'), gold['typewriter-0'])
+	eq('tick default', line('decode', 'hello, world', 0.4), line('decode', 'hello, world', 0.4, math.floor(0.4 * 30 + 1e-6)))
+	eq('tick zero distinct', line('decode', 'hello, world', 0.35, 0) == line('decode', 'hello, world', 0.35), false)
+	eq('decode tick 0', line('decode', 'hello, world', 0.35, 0), gold['decode-t0'])
+	eq('decode tick 7', line('decode', 'hello, world', 0.35, 7), gold['decode-t7'])
+	eq('typewriter blink on', line('typewriter', 'ab', 0.2, 0), 'ab' .. gold['typewriter-0'])
+	eq('typewriter blink off', line('typewriter', 'ab', 0.2, 16), 'ab')
+	eq('flip strip has no esc', line('flip', 'hello, world', 0):find('\27', 1, true), nil)
+
+	eq('print finished plain', nxtui.print({ name = 'typewriter', text = 'hi' }):render(10), 'hi')
+	eq('print cursor', nxtui.print({ name = 'typewriter', text = 'hi', x = 4, y = 6 }):render(10), set(4, 6) .. 'hi' .. CSI .. '0K')
+	eq('print one x', nxtui.print({ name = 'typewriter', text = 'hi', x = 4 }):render(10), 'hi')
+	eq('print one y', nxtui.print({ name = 'typewriter', text = 'hi', y = 6 }):render(10), 'hi')
+
+	eq('demo 0', nxtui.print_demo(0), gold['rows-0'])
+	eq('demo default frame', nxtui.print_demo(), gold['rows-0'])
+	eq('demo 40', nxtui.print_demo(40), gold['rows-40'])
+	eq('demo moves', nxtui.print_demo(40) == gold['rows-0'], false)
+	local _, newlines = gold['rows-0']:gsub('\n', '')
+	eq('demo lines', newlines, 11)
+	local picture = nxtui.print_demo(0)
+	local seen = true
+	for _, name in ipairs(nxtui.prints()) do
+		if not picture:find(name, 1, true) then seen = false end
+	end
+	eq('demo names', seen, true)
+	local empty_demo = nxtui.print_demo(0, '')
+	eq('demo empty differs', empty_demo == nxtui.print_demo(0), false)
+	local _, empty_lines = empty_demo:gsub('\n', '')
+	eq('demo empty lines', empty_lines, 11)
+	local empty_names = true
+	for _, name in ipairs(nxtui.prints()) do
+		if not empty_demo:find(name, 1, true) then empty_names = false end
+	end
+	eq('demo empty names', empty_names, true)
+	eq('empty typewriter finished', nxtui.print({ name = 'typewriter', text = '' }):render(0), '')
+	eq('demo strip has no esc', nxtui.print_demo(0):find('\27', 1, true), nil)
+
+	nxterm.strip = false
+	eq('finished spaces in color', nxtui.print({ name = 'slide', text = 'hi  ' }):render(5), 'hi  ')
+	eq('highlight color', line('highlight', 'hello, world', 0.4), gold['highlight-c'])
+	eq('highlight inverse on', gold['highlight-c']:find(CSI .. '7m', 1, true) ~= nil, true)
+	eq('highlight inverse off', gold['highlight-c']:find(CSI .. '27m', 1, true) ~= nil, true)
+	eq('glitch color', line('glitch', 'hello, world', 0.2), gold['glitch-c'])
+	local glitch = gold['glitch-c']
+	eq('glitch palette', (glitch:find('38;5;203', 1, true) or glitch:find('38;5;80', 1, true)) ~= nil, true)
+	eq('rows color', nxtui.print_demo(0), gold['rows-c-0'])
+	eq('rows label color', gold['rows-c-0']:find(CSI .. '38;5;244m', 1, true) ~= nil, true)
+	nxterm.strip = prev
 end
 
 print(('%s: %d passed, %d failed'):format(_VERSION .. (jit and (' / ' .. jit.version) or ''), passed, failed))

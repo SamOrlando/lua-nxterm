@@ -2,7 +2,7 @@
 -- Formal tour of nxterm and nxtui.
 --   lua examples/demo.lua
 -- Opens on colors and a handful of spinners, then a few progress bars,
--- then a wall of all 116 spinners. Each page keeps moving. A key advances
+-- then six charts, then twelve text effects, then a wall of all 116 spinners. Each page keeps moving. A key advances
 -- to the next screen. Ctrl-C quits and restores the terminal.
 
 local src = arg and arg[0] or ''
@@ -61,7 +61,8 @@ local function act_styles(cols, rows)
 		nxterm.noReset('%{bright green}embedded%{reset} markup'),
 	}
 	local shown = {}
-	local known = nxtui.spinners()
+	local known = {}
+	for _, name in ipairs(nxtui.spinners()) do known[name] = true end
 	for _, name in ipairs(featured) do
 		if known[name] then
 			shown[#shown + 1] = { name = name, spin = nxtui.spinner({ name = name }) }
@@ -161,6 +162,102 @@ local function act_bars(cols, rows)
 	end
 end
 
+local function act_charts(cols, rows)
+	local usable = cols - 1
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local note = nxtui.spinner({
+		name = 'dots', text = 'press a key', color = 'cyan', x = 1, y = rows,
+	})
+	local tick = 0.08
+	local frame = 0
+	while true do
+		local seconds = frame * tick
+		write(nxterm.mode.sync(true))
+		local banner = '  lua-nxterm    six charts'
+		if #banner > usable then banner = banner:sub(1, usable) end
+		write(cur.set(1, 1) .. sc('bg_#0f172a white bold') .. banner
+			.. string.rep(' ', usable - #banner) .. sc('reset'))
+		write(gallery.rainbow(cols, 2, frame))
+		local text = nxtui.chart_demo(seconds % 8)
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
+			row = row + 1
+		end
+		write(note:render(floor(seconds * 1000 / note.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		frame = frame + 1
+		if key == nil and frame >= 50 then break end
+	end
+end
+
+local function act_prints(cols, rows)
+	local usable = cols - 1
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local note = nxtui.spinner({
+		name = 'dots', text = 'press a key', color = 'cyan', x = 1, y = rows,
+	})
+	local tick = 0.08
+	local frame = 0
+	while true do
+		local seconds = frame * tick
+		write(nxterm.mode.sync(true))
+		local banner = '  lua-nxterm    twelve text effects'
+		if #banner > usable then banner = banner:sub(1, usable) end
+		write(cur.set(1, 1) .. sc('bg_#0f172a white bold') .. banner
+			.. string.rep(' ', usable - #banner) .. sc('reset'))
+		write(gallery.rainbow(cols, 2, frame))
+		local text = nxtui.print_demo(floor(seconds * 30))
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
+			row = row + 1
+		end
+		write(note:render(floor(seconds * 1000 / note.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		frame = frame + 1
+		if key == nil and frame >= 50 then break end
+	end
+end
+
 local function main()
 	local cols, rows = gallery.size()
 	write(nxterm.title('lua-nxterm'))
@@ -170,6 +267,8 @@ local function main()
 	flush()
 	act_styles(cols, rows)
 	act_bars(cols, rows)
+	act_charts(cols, rows)
+	act_prints(cols, rows)
 	gallery.run({
 		cols = cols,
 		rows = rows,

@@ -3,6 +3,8 @@
 --   lua examples/nxtui.lua
 --   lua examples/nxtui.lua spinner
 --   lua examples/nxtui.lua bar
+--   lua examples/nxtui.lua chart
+--   lua examples/nxtui.lua print
 -- A key advances each screen. Ctrl-C or a Lua error leaves the alternate
 -- screen and shows the cursor.
 
@@ -18,7 +20,7 @@ local sc = nxterm.color
 local cur = nxterm.cursor
 local write, flush = io.write, io.flush
 
-local order = { 'tobool', 'panel', 'rect', 'hline', 'vline', 'dump', 'spinner', 'bar' }
+local order = { 'tobool', 'panel', 'rect', 'hline', 'vline', 'dump', 'spinner', 'bar', 'chart', 'print' }
 local blurbs = {
 	tobool = 'nil, numbers, and the false-words (off, no, false, 0, …)',
 	panel = 'render() builds the box. Setters return the panel.',
@@ -28,6 +30,8 @@ local blurbs = {
 	dump = 'dump() returns the string. print_table() writes it.',
 	spinner = 'all 116 spinners, several on screen. A key turns the page.',
 	bar = 'all 52 bars, one per row. A key turns the page.',
+	chart = 'line, columns, candles, heat, bars, and a ring. The picture loops.',
+	print = 'typewriter, flip, decode, and the rest. The picture loops.',
 }
 
 local function restore()
@@ -225,6 +229,90 @@ function sections.bar()
 	end
 end
 
+function sections.chart()
+	local _, rows = gallery.size()
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local tick, steps = 0.08, 50
+	local step = 0
+	local foot = nxtui.spinner({ name = 'dots', color = 'cyan', x = 1, y = rows })
+	while true do
+		local seconds = step * tick
+		write(nxterm.mode.sync(true))
+		local text = nxtui.chart_demo(seconds % 8)
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
+			row = row + 1
+		end
+		foot.text = 'press a key'
+		write(foot:render(math.floor(seconds * 1000 / foot.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		if key == nil and step + 1 >= steps then break end
+		step = step + 1
+	end
+end
+
+function sections.print()
+	local _, rows = gallery.size()
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local tick, steps = 0.08, 50
+	local step = 0
+	local foot = nxtui.spinner({ name = 'dots', color = 'cyan', x = 1, y = rows })
+	while true do
+		local seconds = step * tick
+		write(nxterm.mode.sync(true))
+		local text = nxtui.print_demo(math.floor(seconds * 30))
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
+			row = row + 1
+		end
+		foot.text = 'press a key'
+		write(foot:render(math.floor(seconds * 1000 / foot.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		if key == nil and step + 1 >= steps then break end
+		step = step + 1
+	end
+end
+
 local function usage()
 	io.stderr:write('usage: lua examples/nxtui.lua [' .. table.concat(order, '|') .. ']\n')
 end
@@ -240,7 +328,7 @@ local function main(list)
 		sections[name]()
 		present()
 		-- Spinner and bar pages wait for a key themselves, including the last page.
-		if name ~= 'spinner' and name ~= 'bar' then
+		if name ~= 'spinner' and name ~= 'bar' and name ~= 'chart' and name ~= 'print' then
 			local cols, rows = gallery.size()
 			gallery.hold_for_key(cols, rows)
 		end

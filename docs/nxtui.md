@@ -2,7 +2,7 @@
 
 `local nxtui = require('nxtui')`
 
-Drawing helpers, spinners, and bars built on [nxterm](reference.md). Like nxterm, the functions **return** strings. Nothing is written except `print_table`, which writes and flushes. A bad border style or an unknown spinner name raises. A box that is too small to draw returns nil.
+Drawing helpers, spinners, bars, charts, and text effects built on [nxterm](reference.md). Like nxterm, the functions **return** strings. Nothing is written except `print_table`, which writes and flushes. A bad border style, an unknown spinner name, an unknown chart name, or an unknown text effect raises. A box that is too small to draw returns nil.
 
 `nxtui._VERSION` is the same string as `nxterm._VERSION`.
 
@@ -115,16 +115,15 @@ Writes `dump(value, opts)` plus a reset, a CR LF, and flushes.
 
 ## Spinners
 
-The frames come from [cli-spinners](https://github.com/sindresorhus/cli-spinners) (Sindre Sorhus, MIT). `spinners.json` in the repository is the source. `nxtui.load_spinners(path)` parses that file. With no `path`, the loader reads `spinners.json` beside `nxtui.lua`, then the raw JSON shipped in `nxterm_spinners.lua` so an installed rock still works.
-
-The parser accepts JSON objects, arrays, strings, numbers, and `true` / `false` / `null`, including the usual string escapes and BMP `\uXXXX`. Each entry must be an object with a positive `interval` (milliseconds) and a non-empty array of strings. Anything else raises, and the message names the spinner.
+The frames come from [cli-spinners](https://github.com/sindresorhus/cli-spinners) (Sindre Sorhus, MIT). `nxtui_spinners.lua` holds the frames. `nxtui` paints them and returns the string.
 
 | Function | Returns |
 |----------|---------|
-| `load_spinners(path)` | `{ [name] = { interval = n, frames = { ... } } }` |
-| `spinners()` | the cached map |
-| `spinners(name)` | one entry, or an error `unknown spinner '<name>'` |
+| `spinners()` | the 116 names, in the cli-spinners order |
+| `spinners(name)` | `{ interval, frames }`. Unknown name raises `unknown spinner '<name>'` |
 | `spinner(opt)` | a spinner object |
+
+`spinners()` keeps that source order. `interval` is milliseconds. `frames` is the glyph list.
 
 `spinner` takes `name` (default `dots`) or your own `frames` plus `interval` (default `80`, or the named spinner's interval). Also `text`, `color` (an nxterm key string), and optional `x`, `y`. Both coordinates are required before `render` moves the cursor. `interval` must be positive.
 
@@ -180,13 +179,81 @@ b.progress = done / total
 io.write(b:render(frame))
 ```
 
+## Charts
+
+The drawings are ported from [cli-kit `charts.js`](https://github.com/benjilx/cli-kit/blob/main/charts.js) (Ben Gordon, MIT). `nxtui_charts.lua` holds the formulas. `nxtui` paints them and returns the string.
+
+| Function | Returns |
+|----------|---------|
+| `charts()` | `line`, `columns`, `candles`, `heat`, `bars`, `ring`, in that order |
+| `chart(opt)` | a chart object |
+| `chart_demo(seconds)` | the six-up picture at that time, lines joined by `\n` |
+
+`charts()` keeps that source order. `bars` in the list is the labeled horizontal chart. Progress bars are `nxtui.bar`.
+
+`chart` takes `name` (default `line`), `data`, `width` (default 40), `height` (default 5), `low`, `high`, and optional `x`, `y`. A non-number width or height falls back to the default. At draw time both are floored, and a result below 1 draws at 1. `low` and `high` are the bottom and the top. Leave one out and it comes from the numbers. `0` is a stored bound. When the top is not above the bottom, the top becomes the bottom plus 1.
+
+| `name` | `data` |
+|--------|--------|
+| `line`, `columns` | a list of numbers |
+| `candles` | a list of `{ open, high, low, close }` |
+| `heat` | a list of rows, each a list of numbers. The row count is the list, and `height` is unused |
+| `bars` | a list of `{ name, number }`, one line each. `height` is unused. A missing `low` is 0 |
+| `ring` | one number from 0 to 1. The picture is `height` rows. `width` is unused |
+
+`columns` takes a missing `low` as the smaller of 0 and the smallest sample, so a positive series still has a zero baseline. An empty list renders as `''`. A ring with no number draws the track.
+
+`render` joins the rows with `\n` and does not add a trailing newline. With both `x` and `y` set, each row is `cursor.set(x, y + i)`, the line, and erase-to-end-of-line. Trailing spaces are removed from each line. A piece with tone 1 is wrapped in `dim` when it contains a character other than space. Tone 0 stays plain. `nxterm.strip` drops the dim sequences and keeps the glyphs.
+
+```lua
+local c = nxtui.chart({ name = 'line', data = { 3, 9, 4, 7 }, width = 40, height = 5 })
+io.write(c:render() .. '\n')
+
+io.write(nxtui.chart({ name = 'ring', data = 0.65, height = 5 }):render())
+io.write(nxtui.chart_demo(t))
+```
+
+`chart_demo` is the six charts from the cli-kit video. Every wave repeats inside 8 seconds. Pass the frame time in seconds.
+
+## Print
+
+The drawings are ported from [cli-kit `print.js`](https://github.com/benjilx/cli-kit/blob/main/print.js) (Ben Gordon, MIT). `nxtui_prints.lua` holds the formulas. `nxtui` paints them and returns the string.
+
+| Function | Returns |
+|----------|---------|
+| `prints()` | `typewriter`, `flip`, `decode`, `slide`, `unfold`, `squeeze`, `wave`, `fade`, `highlight`, `shuffle`, `glitch`, `rain`, in that order |
+| `print(opt)` | a print object |
+| `print_demo(frame, text)` | the twelve-up picture, lines joined by `\n` |
+
+`prints()` keeps that source order.
+
+`print` takes `name` (default `typewriter`), `text` (default `hello, world`), and optional `x`, `y`. An empty string stays empty. The length of `text` is its Unicode code points, so `hello, world` is 12 and a newline counts as one character.
+
+`render(at, tick)` returns one line. `at` is seconds into the effect and defaults to 0. `tick` is the frame at 30 Hz. Leave it out and it is `floor(at * 30 + 1e-6)`. Passing `0` keeps that frame. `:seconds()` is how long the current text takes to finish. Once `at` has reached that, the line is the original text, trailing spaces included. Before then the cells are painted. Trailing spaces come off the painted line. With `nxterm.strip`, trailing whitespace comes off.
+
+Tone 1 is plain text. Inverse is `CSI 7m` closed by `CSI 27m`. Red is color 203, cyan is color 80, and a gray is color `232` plus the tone rounded to an integer. Each of those runs ends with `CSI 39m` (`nxterm.color` `default`). `nxterm.strip` drops the sequences and keeps the glyphs.
+
+With both `x` and `y` set, the line is `cursor.set(x, y)`, the text, and erase-to-end-of-line. One of the two leaves the string unpositioned. There is no sleep in the library.
+
+```lua
+local p = nxtui.print({ name = 'decode', text = 'deploying to production' })
+io.write(p:render(at))
+local total = p:seconds()
+
+io.write(nxtui.print_demo(frame))
+```
+
+`print_demo` takes the 30 Hz frame. The twelve rows loop on their own clocks. `text` defaults to `hello, world`. Each row is the name padded to 13 columns, then the effect. The label is color 244 when color is on. The whole row loses trailing whitespace.
+
 ## Demos
 
 ```sh
 lua examples/nxtui.lua            # every nxtui function; a key between screens
 lua examples/nxtui.lua spinner    # spinner wall; a key between pages
 lua examples/nxtui.lua bar        # bar gallery; a key between pages
-lua examples/demo.lua             # colors, a few bars, then every spinner
+lua examples/nxtui.lua chart      # the six charts, looping
+lua examples/nxtui.lua print      # the twelve text effects, looping
+lua examples/demo.lua             # colors, a few bars, six charts, twelve text effects, then every spinner
 ```
 
 Both restore the cursor and leave the alternate screen on exit and on error.

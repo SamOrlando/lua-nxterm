@@ -1,22 +1,23 @@
---- lua-nxtui: panels, box drawing, table dump, spinners and bars for nxterm.
+--- lua-nxtui: panels, box drawing, table dump, spinners, bars, charts and text effects for nxterm.
 -- https://github.com/SamOrlando/lua-nxterm  (MIT, Copyright (c) 2024-2026 Sam Orlando)
 -- Spinner frames: https://github.com/sindresorhus/cli-spinners (MIT, Sindre Sorhus)
 -- Bar drawings: https://github.com/benjilx/cli-kit/blob/main/bars.js (MIT, Ben Gordon)
+-- Chart drawings: https://github.com/benjilx/cli-kit/blob/main/charts.js (MIT, Ben Gordon)
+-- Text effects: https://github.com/benjilx/cli-kit/blob/main/print.js (MIT, Ben Gordon)
 
 local nxtui = {
 	_VERSION     = 'lua-nxterm 0.4.0',
-	_DESCRIPTION = 'Panels, box drawing, table dump, spinners and bars on top of nxterm',
+	_DESCRIPTION = 'Panels, box drawing, table dump, spinners, bars, charts and text effects on top of nxterm',
 	_COPYRIGHT   = 'Copyright (C) Sam Orlando 2024-2026 - MIT',
 }
 
-local byte, char, match, sub, rep, lower =
-	string.byte, string.char, string.match, string.sub, string.rep, string.lower
+local byte, match, sub, rep, lower =
+	string.byte, string.match, string.sub, string.rep, string.lower
 local insert, concat, sort = table.insert, table.concat, table.sort
 local tonumber, tostring, type = tonumber, tostring, type
 local pairs, ipairs, next = pairs, ipairs, next
-local setmetatable, getmetatable = setmetatable, getmetatable
+local setmetatable = setmetatable
 local floor = math.floor
-local open = io.open
 
 local nxterm = require('nxterm')
 local sc, cc = nxterm.color, nxterm.cursor
@@ -488,274 +489,26 @@ function nxtui.print_table(value, opts)
 end
 
 ---------------------------------------------------------------------------
--- JSON (objects, arrays, strings, numbers, true/false/null). Enough for
--- spinners.json, including \\ \" and \uXXXX (BMP).
+-- Spinners. render() returns the string to write. The frames live in
+-- nxtui_spinners.lua. The line from the glyph to the right edge belongs
+-- to the spinner (erase to end of line).
 ---------------------------------------------------------------------------
-local json_null = {}
-
-local function utf8_bmp(cp)
-	if cp < 0x80 then return char(cp) end
-	if cp < 0x800 then
-		return char(0xC0 + floor(cp / 64), 0x80 + (cp % 64))
-	end
-	return char(
-		0xE0 + floor(cp / 4096),
-		0x80 + (floor(cp / 64) % 64),
-		0x80 + (cp % 64))
-end
-
-local function json_decode(s)
-	local i, n = 1, #s
-	local reason
-	local function fail(msg)
-		reason = 'byte ' .. i .. ': ' .. msg
-		error(reason)
-	end
-	local function peek() return sub(s, i, i) end
-	local function skip()
-		while i <= n do
-			local c = peek()
-			if c ~= ' ' and c ~= '\t' and c ~= '\n' and c ~= '\r' then break end
-			i = i + 1
-		end
-	end
-	local parse_value
-
-	local function parse_string()
-		i = i + 1
-		local out = {}
-		while i <= n do
-			local c = peek()
-			if c == '"' then
-				i = i + 1
-				return concat(out)
-			end
-			if c == '\\' then
-				local e = sub(s, i + 1, i + 1)
-				if e == '"' or e == '\\' or e == '/' then
-					insert(out, e)
-					i = i + 2
-				elseif e == 'b' then insert(out, '\8'); i = i + 2
-				elseif e == 'f' then insert(out, '\12'); i = i + 2
-				elseif e == 'n' then insert(out, '\n'); i = i + 2
-				elseif e == 'r' then insert(out, '\r'); i = i + 2
-				elseif e == 't' then insert(out, '\t'); i = i + 2
-				elseif e == 'u' then
-					local hex = sub(s, i + 2, i + 5)
-					local cp = match(hex, '^%x%x%x%x$') and tonumber(hex, 16)
-					if not cp then fail('bad unicode escape') end
-					insert(out, utf8_bmp(cp))
-					i = i + 6
-				else
-					fail('bad string escape')
-				end
-			else
-				insert(out, c)
-				i = i + 1
-			end
-		end
-		fail('unterminated string')
-	end
-
-	local function parse_number()
-		local start = i
-		if peek() == '-' then i = i + 1 end
-		if peek() == '0' then
-			i = i + 1
-		elseif match(peek(), '%d') then
-			while match(peek(), '%d') do i = i + 1 end
-		else
-			fail('expected value')
-		end
-		if peek() == '.' then
-			i = i + 1
-			if not match(peek(), '%d') then fail('bad number') end
-			while match(peek(), '%d') do i = i + 1 end
-		end
-		local e = peek()
-		if e == 'e' or e == 'E' then
-			i = i + 1
-			local sign = peek()
-			if sign == '+' or sign == '-' then i = i + 1 end
-			if not match(peek(), '%d') then fail('bad number') end
-			while match(peek(), '%d') do i = i + 1 end
-		end
-		local v = tonumber(sub(s, start, i - 1))
-		if not v then fail('bad number') end
-		return v
-	end
-
-	local function parse_lit(word, value)
-		if sub(s, i, i + #word - 1) ~= word then fail('expected value') end
-		i = i + #word
-		return value
-	end
-
-	local array_mt = { is_json_array = true }
-
-	local function parse_array()
-		i = i + 1
-		local a = setmetatable({}, array_mt)
-		skip()
-		if peek() == ']' then i = i + 1 return a end
-		local k = 1
-		while true do
-			a[k] = parse_value()
-			k = k + 1
-			skip()
-			local c = peek()
-			if c == ',' then
-				i = i + 1
-				skip()
-			elseif c == ']' then
-				i = i + 1
-				return a
-			else
-				fail('expected comma or ]')
-			end
-		end
-	end
-
-	local function parse_object()
-		i = i + 1
-		local o = {}
-		skip()
-		if peek() == '}' then i = i + 1 return o end
-		while true do
-			skip()
-			if peek() ~= '"' then fail('expected object key') end
-			local key = parse_string()
-			skip()
-			if peek() ~= ':' then fail('expected colon') end
-			i = i + 1
-			o[key] = parse_value()
-			skip()
-			local c = peek()
-			if c == ',' then
-				i = i + 1
-			elseif c == '}' then
-				i = i + 1
-				return o
-			else
-				fail('expected comma or }')
-			end
-		end
-	end
-
-	function parse_value()
-		skip()
-		if i > n then fail('unexpected end') end
-		local c = peek()
-		if c == '"' then return parse_string() end
-		if c == '{' then return parse_object() end
-		if c == '[' then return parse_array() end
-		if c == 't' then return parse_lit('true', true) end
-		if c == 'f' then return parse_lit('false', false) end
-		if c == 'n' then return parse_lit('null', json_null) end
-		return parse_number()
-	end
-
-	local function run()
-		local value = parse_value()
-		skip()
-		if i <= n then fail('trailing data') end
-		return value
-	end
-
-	local ok, value = pcall(run)
-	if not ok then return nil, reason or tostring(value) end
-	return value
-end
-
-local function is_json_array(t)
-	local mt = getmetatable(t)
-	return type(mt) == 'table' and mt.is_json_array == true
-end
-
-local function validate_spinners(data)
-	if data == json_null or type(data) ~= 'table' or is_json_array(data) then
-		error('nxtui: spinners root must be an object', 2)
-	end
-	local out = {}
-	for name, entry in pairs(data) do
-		local function bad(msg)
-			error("nxtui: spinner '" .. tostring(name) .. "' " .. msg, 2)
-		end
-		if type(entry) ~= 'table' or is_json_array(entry) or entry == json_null then
-			bad('must be an object')
-		end
-		if type(entry.interval) ~= 'number' or entry.interval ~= entry.interval or entry.interval <= 0 then
-			bad('needs a positive interval')
-		end
-		if type(entry.frames) ~= 'table' or not is_json_array(entry.frames) then
-			bad('needs a frames array')
-		end
-		local frames = {}
-		local count = #entry.frames
-		if count < 1 then bad('needs a non-empty frames array') end
-		for i = 1, count do
-			if type(entry.frames[i]) ~= 'string' then
-				bad('frame ' .. i .. ' must be a string')
-			end
-			frames[i] = entry.frames[i]
-		end
-		out[name] = { interval = entry.interval, frames = frames }
-	end
-	return out
-end
-
-local function read_all(path)
-	local f, err = open(path, 'rb')
-	if not f then return nil, err end
-	local text = f:read('*a')
-	f:close()
-	return text
-end
-
-local function module_dir()
-	local src = debug.getinfo(1, 'S').source
-	if sub(src, 1, 1) ~= '@' then return end
-	return match(src, '^@(.*)[/\\]')
-end
-
-local spinner_cache
-
-function nxtui.load_spinners(path)
-	local text, err
-	if path ~= nil then
-		text, err = read_all(path)
-		if not text then error('nxtui: cannot read spinners: ' .. tostring(err), 2) end
-	else
-		local dir = module_dir()
-		if dir then text = read_all(dir .. '/spinners.json') end
-		if not text then
-			local ok, embedded = pcall(require, 'nxterm_spinners')
-			if ok and type(embedded) == 'string' then
-				text = embedded
-			else
-				error('nxtui: spinners.json not found beside nxtui.lua and nxterm_spinners is unavailable', 2)
-			end
-		end
-	end
-	local data, jerr = json_decode(text)
-	if not data then error('nxtui: spinner JSON is not valid (' .. tostring(jerr) .. ')', 2) end
-	local map = validate_spinners(data)
-	if path == nil then spinner_cache = map end
-	return map
-end
+local spinner_data = require('nxtui_spinners')
 
 function nxtui.spinners(name)
-	if not spinner_cache then spinner_cache = nxtui.load_spinners() end
-	if name == nil then return spinner_cache end
-	local entry = spinner_cache[name]
-	if not entry then error("nxtui: unknown spinner '" .. tostring(name) .. "'", 2) end
+	if name == nil then
+		local src = spinner_data.names
+		local copy = {}
+		for i = 1, #src do copy[i] = src[i] end
+		return copy
+	end
+	local entry = spinner_data.frames[name]
+	if not entry then
+		error("nxtui: unknown spinner '" .. tostring(name) .. "'", 2)
+	end
 	return entry
 end
 
----------------------------------------------------------------------------
--- Spinner. render() returns the string to write. The line from the glyph
--- to the right edge belongs to the spinner (erase to end of line).
----------------------------------------------------------------------------
 local spinner_methods = {}
 
 local function wrap_index(i, n)
@@ -921,6 +674,214 @@ function nxtui.bar(opt)
 		x = opt.x,
 		y = opt.y,
 	}, { __index = bar_methods })
+end
+
+---------------------------------------------------------------------------
+-- Charts. render() returns the lines to write. Drawings live in
+-- nxtui_charts.lua. Tone 1 is dim, and only on a piece that contains a
+-- non-space. Tone 0 is plain. There is no sleep in the library.
+---------------------------------------------------------------------------
+local chart_data = require('nxtui_charts')
+
+local function paint_chart_rows(rows, x, y)
+	local lines = {}
+	for i = 1, #rows do
+		local parts = {}
+		local row = rows[i]
+		for j = 1, #row do
+			local s, tone = row[j][1], row[j][2]
+			if s == nil then s = '' end
+			if tone and tone ~= 0 and s:find('%S') then
+				insert(parts, sc('dim'))
+				insert(parts, s)
+				insert(parts, sc('reset'))
+			else
+				insert(parts, s)
+			end
+		end
+		lines[i] = concat(parts):gsub('%s+$', '')
+	end
+	if x ~= nil and y ~= nil then
+		local parts = {}
+		for i = 1, #lines do
+			insert(parts, cc.set(x, y + i - 1))
+			insert(parts, lines[i])
+			insert(parts, nxterm.line.erase(0))
+		end
+		return concat(parts)
+	end
+	return concat(lines, '\n')
+end
+
+function nxtui.charts()
+	local src = chart_data.names
+	local copy = {}
+	for i = 1, #src do copy[i] = src[i] end
+	return copy
+end
+
+local chart_methods = {}
+
+function chart_methods:render()
+	local data = self.data
+	if self.name ~= 'ring' then
+		if type(data) ~= 'table' or #data == 0 then return '' end
+	end
+	local w = floor(num(self.width, 40))
+	if w < 1 then w = 1 end
+	local h = floor(num(self.height, 5))
+	if h < 1 then h = 1 end
+	local low, high = self.low, self.high
+	if type(low) ~= 'number' then low = nil end
+	if type(high) ~= 'number' then high = nil end
+	local rows = chart_data.draw[self.name](data, w, h, low, high)
+	return paint_chart_rows(rows, self.x, self.y)
+end
+
+function nxtui.chart(opt)
+	opt = opt or {}
+	local name = opt.name or 'line'
+	if not chart_data.draw[name] then
+		error("nxtui: unknown chart '" .. tostring(name) .. "'", 2)
+	end
+	local low, high = opt.low, opt.high
+	if type(low) ~= 'number' then low = tonumber(low) end
+	if type(high) ~= 'number' then high = tonumber(high) end
+	return setmetatable({
+		name = name,
+		data = opt.data,
+		width = num(opt.width, 40),
+		height = num(opt.height, 5),
+		low = low,
+		high = high,
+		x = opt.x,
+		y = opt.y,
+	}, { __index = chart_methods })
+end
+
+function nxtui.chart_demo(seconds)
+	return paint_chart_rows(chart_data.demo(num(seconds, 0)))
+end
+
+---------------------------------------------------------------------------
+-- Text effects. render() returns one line. The cells live in
+-- nxtui_prints.lua. Tone 1 is plain. A number is a gray from the 256-color
+-- ramp, 'inv' is inverse, and 'red' / 'cyan' are those palette colors.
+-- There is no sleep in the library.
+---------------------------------------------------------------------------
+local print_data = require('nxtui_prints')
+local print_known = {}
+for i = 1, #print_data.names do print_known[print_data.names[i]] = true end
+
+local function rnd_tone(x)
+	return floor(x + 0.5)
+end
+
+local function paint_cells(cells)
+	local parts = {}
+	local i = 1
+	local n = #cells
+	while i <= n do
+		local tone = cells[i][2]
+		local j = i
+		local buf = {}
+		while j <= n and cells[j][2] == tone do
+			buf[#buf + 1] = cells[j][1]
+			j = j + 1
+		end
+		local s = concat(buf)
+		if nxterm.strip or tone == 1 then
+			insert(parts, s)
+		elseif tone == 'inv' then
+			insert(parts, sc('inverse'))
+			insert(parts, s)
+			insert(parts, sc('inverse_off'))
+		else
+			local idx
+			if tone == 'red' then idx = 203
+			elseif tone == 'cyan' then idx = 80
+			else idx = 232 + rnd_tone(tone * 21) end
+			insert(parts, sc('c' .. idx))
+			insert(parts, s)
+			insert(parts, sc('default'))
+		end
+		i = j
+	end
+	local line = concat(parts)
+	if nxterm.strip then return (line:gsub('%s+$', '')) end
+	return (line:gsub(' +$', ''))
+end
+
+local function paint_effect(name, text, at, tick)
+	if at >= print_data.seconds(name, text) then return text end
+	return paint_cells(print_data.cells(name, text, at, tick))
+end
+
+function nxtui.prints()
+	local src = print_data.names
+	local copy = {}
+	for i = 1, #src do copy[i] = src[i] end
+	return copy
+end
+
+local print_methods = {}
+
+function print_methods:seconds()
+	return print_data.seconds(self.name, self.text)
+end
+
+function print_methods:render(at, tick)
+	local text = self.text
+	if text == nil then text = '' end
+	text = tostring(text)
+	at = num(at, 0)
+	if tick == nil then
+		tick = floor(at * 30 + 1e-6)
+	else
+		tick = floor(num(tick, 0))
+	end
+	local line = paint_effect(self.name, text, at, tick)
+	if self.x ~= nil and self.y ~= nil then
+		return cc.set(self.x, self.y) .. line .. nxterm.line.erase(0)
+	end
+	return line
+end
+
+function nxtui.print(opt)
+	opt = opt or {}
+	local name = opt.name or 'typewriter'
+	if not print_known[name] then
+		error("nxtui: unknown print '" .. tostring(name) .. "'", 2)
+	end
+	local text = opt.text
+	if text == nil then text = 'hello, world' end
+	return setmetatable({
+		name = name,
+		text = text,
+		x = opt.x,
+		y = opt.y,
+	}, { __index = print_methods })
+end
+
+function nxtui.print_demo(frame, text)
+	if text == nil then text = 'hello, world' end
+	text = tostring(text)
+	local f = floor(num(frame, 0))
+	local rows = print_data.demo(f, text)
+	local lines = {}
+	for i = 1, #rows do
+		local name = rows[i][1]
+		local label = name .. rep(' ', 13 - #name)
+		local body = paint_cells(rows[i][2])
+		local line
+		if nxterm.strip then
+			line = label .. body
+		else
+			line = sc('c244') .. label .. sc('default') .. body
+		end
+		lines[i] = (line:gsub('%s+$', ''))
+	end
+	return concat(lines, '\n')
 end
 
 return nxtui
