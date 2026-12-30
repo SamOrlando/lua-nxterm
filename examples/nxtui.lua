@@ -20,16 +20,26 @@ local sc = nxterm.color
 local cur = nxterm.cursor
 local write, flush = io.write, io.flush
 
-local order = { 'tobool', 'panel', 'rect', 'hline', 'vline', 'dump', 'spinner', 'bar', 'chart', 'print' }
+local order = {
+	'tobool', 'panel', 'rect', 'hline', 'vline', 'line',
+	'circle', 'eclipse', 'fill', 'clear',
+	'dump', 'spinner', 'bar', 'border', 'chart', 'print',
+}
 local blurbs = {
 	tobool = 'nil, numbers, and the false-words (off, no, false, 0, …)',
 	panel = 'render() builds the box. Setters return the panel.',
 	rect = 'every name in nxtui.borders. A key turns the page.',
 	hline = 'draw.hline is one row of the horizontal glyph.',
 	vline = 'draw.vline steps down a row per glyph.',
+	line = 'draw.line(x1, y1, x2, y2, style) joins the two cells.',
+	circle = 'draw.circle(d, x, y, style) is a square eclipse.',
+	eclipse = 'draw.eclipse(w, h, x, y, style) is the ellipse outline in that box.',
+	fill = 'draw.fill(x, y, w, h, char, style) repeats one cell.',
+	clear = 'draw.clear(x, y, w, h) writes spaces and stops at w.',
 	dump = 'dump() returns the string. print_table() writes it.',
-	spinner = 'all 116 spinners, several on screen. A key turns the page.',
-	bar = 'all 52 bars, one per row. A key turns the page.',
+	spinner = 'all 136 spinners, several on screen. A key turns the page.',
+	bar = 'all 64 bars, one per row. A key turns the page.',
+	border = 'the window edge is the progress bar. The picture loops.',
 	chart = 'line, columns, candles, heat, bars, and a ring. The picture loops.',
 	print = 'typewriter, flip, decode, and the rest. The picture loops.',
 }
@@ -152,6 +162,43 @@ function sections.vline()
 	end
 end
 
+function sections.line()
+	write(nxtui.draw.line(4, 4, 40, 4, 'light'))
+	write(nxtui.draw.line(4, 6, 40, 14, 'heavy'))
+	write(nxtui.draw.line(4, 16, 40, 8, 'double'))
+	write(nxtui.draw.line(44, 4, 44, 16, 'ascii'))
+	write(nxtui.draw.line(48, 16, 64, 4, 'rounded'))
+end
+
+function sections.circle()
+	local styles = { 'light', 'heavy', 'double', 'ascii' }
+	for i, name in ipairs(styles) do
+		local x = 2 + (i - 1) * 14
+		write(cur.set(x, 3) .. sc.dim(name) .. sc('reset'))
+		write(nxtui.draw.circle(9, x, 4, name))
+	end
+end
+
+function sections.eclipse()
+	write(nxtui.draw.eclipse(28, 8, 2, 4, 'rounded'))
+	write(nxtui.draw.eclipse(18, 6, 34, 5, 'double'))
+end
+
+function sections.fill()
+	write(nxtui.draw.fill(2, 4, 18, 5, nil, 'light'))
+	write(nxtui.draw.fill(22, 4, 18, 5, '·'))
+	write(nxtui.draw.fill(42, 4, 18, 5, '#'))
+	write(cur.set(2, 10) .. sc.dim('style') .. sc('reset'))
+	write(cur.set(22, 10) .. sc.dim('one cell') .. sc('reset'))
+	write(cur.set(42, 10) .. sc.dim('hash') .. sc('reset'))
+end
+
+function sections.clear()
+	write(nxtui.draw.fill(2, 4, 36, 9, '·'))
+	write(nxtui.draw.clear(10, 6, 18, 4))
+	write(nxtui.draw.eclipse(18, 4, 10, 6, 'rounded'))
+end
+
 function sections.dump()
 	local sample = { zebra = 1, apple = 'red', ok = true, nested = { n = 2 } }
 	sample.self = sample
@@ -226,6 +273,48 @@ function sections.bar()
 			if key == nil and step + 1 >= steps then break end
 			step = step + 1
 		end
+	end
+end
+
+function sections.border()
+	local _, rows = gallery.size()
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local tick, steps = 0.08, 50
+	local step = 0
+	local foot = nxtui.spinner({ name = 'dots', color = 'cyan', x = 1, y = rows })
+	while true do
+		local seconds = (step * tick) % 8
+		write(nxterm.mode.sync(true))
+		local text = nxtui.border_demo(seconds)
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
+			row = row + 1
+		end
+		foot.text = 'press a key'
+		write(foot:render(math.floor(seconds * 1000 / foot.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		if key == nil and step + 1 >= steps then break end
+		step = step + 1
 	end
 end
 
@@ -328,7 +417,7 @@ local function main(list)
 		sections[name]()
 		present()
 		-- Spinner and bar pages wait for a key themselves, including the last page.
-		if name ~= 'spinner' and name ~= 'bar' and name ~= 'chart' and name ~= 'print' then
+		if name ~= 'spinner' and name ~= 'bar' and name ~= 'border' and name ~= 'chart' and name ~= 'print' then
 			local cols, rows = gallery.size()
 			gallery.hold_for_key(cols, rows)
 		end

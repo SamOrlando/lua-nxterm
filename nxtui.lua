@@ -1,13 +1,14 @@
---- lua-nxtui: panels, box drawing, table dump, spinners, bars, charts and text effects for nxterm.
+--- lua-nxtui: panels, box drawing, table dump, spinners, bars, charts, text effects and a window-edge frame for nxterm.
 -- https://github.com/SamOrlando/lua-nxterm  (MIT, Copyright (c) 2024-2026 Sam Orlando)
 -- Spinner frames: https://github.com/sindresorhus/cli-spinners (MIT, Sindre Sorhus)
 -- Bar drawings: https://github.com/benjilx/cli-kit/blob/main/bars.js (MIT, Ben Gordon)
 -- Chart drawings: https://github.com/benjilx/cli-kit/blob/main/charts.js (MIT, Ben Gordon)
 -- Text effects: https://github.com/benjilx/cli-kit/blob/main/print.js (MIT, Ben Gordon)
+-- Window edge: https://github.com/benjilx/cli-kit/blob/main/border.js (MIT, Ben Gordon)
 
 local nxtui = {
 	_VERSION     = 'lua-nxterm 0.4.0',
-	_DESCRIPTION = 'Panels, box drawing, table dump, spinners, bars, charts and text effects on top of nxterm',
+	_DESCRIPTION = 'Panels, box drawing, table dump, spinners, bars, charts, text effects and a window-edge frame on top of nxterm',
 	_COPYRIGHT   = 'Copyright (C) Sam Orlando 2024-2026 - MIT',
 }
 
@@ -17,7 +18,7 @@ local insert, concat, sort = table.insert, table.concat, table.sort
 local tonumber, tostring, type = tonumber, tostring, type
 local pairs, ipairs, next = pairs, ipairs, next
 local setmetatable = setmetatable
-local floor = math.floor
+local floor, abs = math.floor, math.abs
 
 local nxterm = require('nxterm')
 local sc, cc = nxterm.color, nxterm.cursor
@@ -47,6 +48,7 @@ end
 
 -- Defined with the border table below. Callers above it are methods that run later.
 local glyph_row
+local cp_width
 
 -- `visible` is not stored on the instance. A boolean field of that name would
 -- hide the :visible() method, because Lua looks up fields before __index.
@@ -261,6 +263,24 @@ local dct = {
 	matrix         = {'ﾊ','ﾐ','ﾋ','ｦ','ｰ','ｲ','ﾄ','ｷ','ｼ','ﾃ','ﾒ'},
 	runes          = {'ᛟ','ᛟ','ᛟ','ᛟ','᛫','ᛁ','ᚦ','ᚨ','ᛉ','ᛏ','ᚷ'},
 	stardust       = {'·','·','·','·','·',':','·','·','·','·','✧'},
+
+	-- More. One cell each, so a box stays aligned.
+	heavy_round    = {'╭','╮','╰','╯','━','┃','┣','┫','┻','┳','╋'},
+	double_dot     = {'╔','╗','╚','╝','┈','┊','╟','╢','╨','╥','╫'},
+	orbit          = {'◜','◝','◟','◞','─','│','├','┤','┴','┬','┼'},
+	shade_frame    = {'▓','▓','▓','▓','▒','░','▒','▒','░','▒','▓'},
+	wave           = {'∼','∼','∼','∼','≈','∣','∼','∼','∼','∼','≈'},
+	target         = {'◎','◎','◎','◎','─','│','○','○','○','○','◉'},
+	quadrant       = {'▛','▜','▙','▟','▀','▌','▌','▐','▄','▀','█'},
+	braille_rule   = {'⢀','⡀','⠈','⠁','⣀','⡇','⡇','⢸','⣀','⠉','⣿'},
+	neon           = {'●','●','●','●','━','┃','○','○','○','○','●'},
+	scanline       = {'▘','▝','▖','▗','▔','▏','▏','▕','▄','▔','┼'},
+	chevron        = {'‹','›','‹','›','─','│','‹','›','─','─','+'},
+	dice           = {'⚀','⚁','⚂','⚃','┈','┊','⚄','⚅','⚄','⚅','⚄'},
+	grid           = {'┼','┼','┼','┼','┼','┼','┼','┼','┼','┼','┼'},
+	bloom          = {'✿','✿','✿','✿','─','│','❀','❀','❀','❀','❀'},
+	bullet         = {'•','•','•','•','·','·','·','·','·','·','●'},
+	slash          = {'╱','╲','╲','╱','╱','╲','╱','╲','╱','╲','╳'},
 }
 
 nxtui.borders = dct
@@ -324,23 +344,290 @@ function nxtui.draw.vline(h, x, y, ss)
 	return concat(parts)
 end
 
--- Fit ` title ` into max_bytes without splitting a UTF-8 sequence.
-local function fit_title(title, max_bytes)
+-- Glyph for one step of a line. A flat step uses the horizontal bar, a
+-- steep step the vertical bar. A diagonal step uses / or \ when the bars
+-- are one byte, and ╱ or ╲ otherwise. One repeated bar is used for every step.
+local function step_glyph(g, sx, sy)
+	if sy == 0 or g[5] == g[6] then return g[5] end
+	if sx == 0 then return g[6] end
+	if #g[5] == 1 and #g[6] == 1 then
+		return sx * sy < 0 and '/' or '\\'
+	end
+	return sx * sy < 0 and '╱' or '╲'
+end
+
+function nxtui.draw.line(x1, y1, x2, y2, ss)
+	x1, y1 = tonumber(x1), tonumber(y1)
+	x2, y2 = tonumber(x2), tonumber(y2)
+	if not x1 or not y1 or not x2 or not y2 then return end
+	x1, y1, x2, y2 = floor(x1), floor(y1), floor(x2), floor(y2)
+	local g = glyph_row(ss, 3)
+	if y1 == y2 then
+		if x2 < x1 then x1, x2 = x2, x1 end
+		return cc.set(x1, y1) .. rep(g[5], x2 - x1 + 1)
+	end
+	if x1 == x2 then
+		if y2 < y1 then y1, y2 = y2, y1 end
+		local parts = {}
+		for y = y1, y2 do
+			insert(parts, cc.set(x1, y))
+			insert(parts, g[6])
+		end
+		return concat(parts)
+	end
+	local dx = abs(x2 - x1)
+	local dy = -abs(y2 - y1)
+	local sx = x1 < x2 and 1 or -1
+	local sy = y1 < y2 and 1 or -1
+	local err = dx + dy
+	local xs, ys = {}, {}
+	while true do
+		insert(xs, x1)
+		insert(ys, y1)
+		if x1 == x2 and y1 == y2 then break end
+		local e2 = err * 2
+		if e2 >= dy then
+			err = err + dy
+			x1 = x1 + sx
+		end
+		if e2 <= dx then
+			err = err + dx
+			y1 = y1 + sy
+		end
+	end
+	local parts = {}
+	local run_x, run_y, run_n, run
+	local function flush()
+		if not run_x then return end
+		insert(parts, cc.set(run_x, run_y))
+		insert(parts, concat(run))
+		run_x = nil
+	end
+	local npts = #xs
+	for i = 1, npts do
+		local x, y = xs[i], ys[i]
+		local gx, gy
+		if i < npts then
+			gx, gy = xs[i + 1] - x, ys[i + 1] - y
+		else
+			gx, gy = x - xs[i - 1], y - ys[i - 1]
+		end
+		local glyph = step_glyph(g, gx, gy)
+		if run_x and y == run_y and x == run_x + run_n then
+			insert(run, glyph)
+			run_n = run_n + 1
+		else
+			flush()
+			run_x, run_y, run_n = x, y, 1
+			run = { glyph }
+		end
+	end
+	flush()
+	return concat(parts)
+end
+
+-- Whole cells. A fraction is cut toward zero. nil when the count is too small.
+local function cells(n, least)
+	n = tonumber(n)
+	if not n or n < least then return end
+	n = floor(n)
+	if n < least then return end
+	return n
+end
+
+-- One UTF-8 code point, or nil when the string is not exactly that.
+local function single_cp(s)
+	if type(s) ~= 'string' or s == '' then return end
+	local b = byte(s, 1)
+	local size = 1
+	if b >= 0xF0 then size = 4
+	elseif b >= 0xE0 then size = 3
+	elseif b >= 0xC0 then size = 2 end
+	if size ~= #s then return end
+	if size > 1 then
+		for j = 2, size do
+			local c = byte(s, j)
+			if not c or c < 0x80 or c >= 0xC0 then return end
+		end
+	end
+	local cp = b
+	if size == 2 then
+		cp = (b - 0xC0) * 64 + byte(s, 2) - 0x80
+	elseif size == 3 then
+		cp = (b - 0xE0) * 4096 + (byte(s, 2) - 0x80) * 64 + byte(s, 3) - 0x80
+	elseif size == 4 then
+		cp = (b - 0xF0) * 262144
+			+ (byte(s, 2) - 0x80) * 4096
+			+ (byte(s, 3) - 0x80) * 64
+			+ byte(s, 4) - 0x80
+	end
+	return cp
+end
+
+-- Outline of the ellipse inscribed in the w×h cell box. A cell is on the
+-- stroke when its center lies inside and it touches a cell that does not.
+-- Caps and sides use the bar glyphs. Shoulders use that quadrant's corner.
+-- The split is 7/4, about 60 degrees off the axis. The inside is left alone.
+local function paint_ellipse(w, h, x, y, g)
+	local rx, ry = w / 2, h / 2
+	local function inside(i, j)
+		if i < 1 or j < 1 or i > w or j > h then return false end
+		local nx = (i - 0.5 - rx) / rx
+		local ny = (j - 0.5 - ry) / ry
+		return nx * nx + ny * ny <= 1
+	end
+	local parts = {}
+	for j = 1, h do
+		local run_i, run
+		local function flush()
+			if not run_i then return end
+			insert(parts, cc.set(x + run_i - 1, y + j - 1))
+			insert(parts, concat(run))
+			run_i, run = nil, nil
+		end
+		for i = 1, w do
+			local glyph
+			if inside(i, j) and not (inside(i - 1, j) and inside(i + 1, j)
+				and inside(i, j - 1) and inside(i, j + 1)) then
+				local dx = (i - 0.5 - rx) / rx
+				local dy = (j - 0.5 - ry) / ry
+				local ax, ay = abs(dx), abs(dy)
+				if ay * 4 >= ax * 7 then glyph = g[5]
+				elseif ax * 4 >= ay * 7 then glyph = g[6]
+				elseif dx < 0 and dy < 0 then glyph = g[1]
+				elseif dy < 0 then glyph = g[2]
+				elseif dx < 0 then glyph = g[3]
+				else glyph = g[4] end
+			end
+			if glyph then
+				if not run_i then
+					run_i = i
+					run = {}
+				end
+				insert(run, glyph)
+			else
+				flush()
+			end
+		end
+		flush()
+	end
+	return concat(parts)
+end
+
+function nxtui.draw.eclipse(w, h, x, y, ss)
+	w, h = cells(w, 2), cells(h, 2)
+	if not w or not h then return end
+	x, y = tonumber(x) or 1, tonumber(y) or 1
+	return paint_ellipse(w, h, x, y, glyph_row(ss, 3))
+end
+
+function nxtui.draw.circle(d, x, y, ss)
+	d = cells(d, 2)
+	if not d then return end
+	x, y = tonumber(x) or 1, tonumber(y) or 1
+	return paint_ellipse(d, d, x, y, glyph_row(ss, 3))
+end
+
+function nxtui.draw.fill(x, y, w, h, char, ss)
+	x, y = tonumber(x) or 1, tonumber(y) or 1
+	w, h = cells(w, 1), cells(h, 1)
+	if not w or not h then return end
+	local glyph
+	if char == nil then
+		glyph = glyph_row(ss, 3)[5]
+	else
+		if ss ~= nil then glyph_row(ss, 3) end
+		local cp = single_cp(char)
+		if not cp or cp_width(cp) ~= 1 then
+			error("nxtui: fill character must be one cell", 2)
+		end
+		glyph = char
+	end
+	local line = rep(glyph, w)
+	local parts = {}
+	for i = 0, h - 1 do
+		insert(parts, cc.set(x, y + i))
+		insert(parts, line)
+	end
+	return concat(parts)
+end
+
+function nxtui.draw.clear(x, y, w, h)
+	return nxtui.draw.fill(x, y, w, h, ' ')
+end
+
+-- Terminal cells for one code point. Wide characters take 2. Joiners,
+-- variation selectors, and combining marks take 0.
+function cp_width(cp)
+	if cp < 32 or (cp >= 0x7f and cp < 0xa0) then return 0 end
+	if cp == 0x200b or cp == 0x200c or cp == 0x200d or cp == 0x2060 or cp == 0xfeff then
+		return 0
+	end
+	if (cp >= 0xfe00 and cp <= 0xfe0f) or (cp >= 0xe0100 and cp <= 0xe01ef) then
+		return 0
+	end
+	if (cp >= 0x0300 and cp <= 0x036f)
+		or (cp >= 0x1ab0 and cp <= 0x1aff)
+		or (cp >= 0x1dc0 and cp <= 0x1dff)
+		or (cp >= 0x20d0 and cp <= 0x20ff)
+		or (cp >= 0xfe20 and cp <= 0xfe2f)
+	then return 0 end
+	if (cp >= 0x1100 and cp <= 0x115f)
+		or cp == 0x2329 or cp == 0x232a
+		or (cp >= 0x2e80 and cp <= 0xa4cf and cp ~= 0x303f)
+		or (cp >= 0xac00 and cp <= 0xd7a3)
+		or (cp >= 0xf900 and cp <= 0xfaff)
+		or (cp >= 0xfe10 and cp <= 0xfe19)
+		or (cp >= 0xfe30 and cp <= 0xfe6f)
+		or (cp >= 0xff00 and cp <= 0xff60)
+		or (cp >= 0xffe0 and cp <= 0xffe6)
+		or (cp >= 0x1f000 and cp <= 0x1faff)
+		or (cp >= 0x2600 and cp <= 0x27bf)
+	then return 2 end
+	return 1
+end
+
+-- Longest prefix of ` title ` that fits in max_cells. A short or broken
+-- UTF-8 sequence is left off. The rest of the string stays intact.
+local function fit_title(title, max_cells)
+	if max_cells <= 0 then return '' end
 	local s = ' ' .. tostring(title) .. ' '
-	if #s <= max_bytes then return s end
-	if max_bytes <= 0 then return '' end
-	local i = max_bytes
-	while i > 0 do
+	local n, i, len, last = 0, 1, #s, 0
+	while i <= len do
 		local b = byte(s, i)
-		if not b or b < 128 or b >= 192 then break end
-		i = i - 1
+		local size = 1
+		if b >= 0xF0 then size = 4
+		elseif b >= 0xE0 then size = 3
+		elseif b >= 0xC0 then size = 2 end
+		if size > 1 then
+			if i + size - 1 > len then break end
+			for j = 1, size - 1 do
+				local c = byte(s, i + j)
+				if c < 0x80 or c >= 0xC0 then
+					size = 1
+					break
+				end
+			end
+		end
+		local cp = b
+		if size == 2 then
+			cp = (b - 0xC0) * 64 + byte(s, i + 1) - 0x80
+		elseif size == 3 then
+			cp = (b - 0xE0) * 4096 + (byte(s, i + 1) - 0x80) * 64 + byte(s, i + 2) - 0x80
+		elseif size == 4 then
+			cp = (b - 0xF0) * 262144
+				+ (byte(s, i + 1) - 0x80) * 4096
+				+ (byte(s, i + 2) - 0x80) * 64
+				+ byte(s, i + 3) - 0x80
+		end
+		local w = cp_width(cp)
+		if n + w > max_cells then break end
+		n = n + w
+		i = i + size
+		last = i - 1
 	end
-	if i > 0 then
-		local b = byte(s, i)
-		if b and b >= 192 then i = i - 1 end
-	end
-	if i < 1 then return '' end
-	return sub(s, 1, i)
+	if last < 1 then return '' end
+	return sub(s, 1, last)
 end
 
 local function style_wrap(style)
@@ -882,6 +1169,88 @@ function nxtui.print_demo(frame, text)
 		lines[i] = (line:gsub('%s+$', ''))
 	end
 	return concat(lines, '\n')
+end
+
+---------------------------------------------------------------------------
+-- Window edge. render() returns the lines to write. The geometry lives in
+-- nxtui_border.lua. Tone 2 is the finished edge, green, and tone 3 is that
+-- same edge in red when the frame failed. Tone 1 is the edge still to go,
+-- dim. Tone 0 is the text inside. There is no sleep in the library.
+-- nxtui.borders stays the glyph table. This frame is nxtui.border.
+---------------------------------------------------------------------------
+local border_data = require('nxtui_border')
+
+local function paint_border_rows(rows, x, y)
+	local lines = {}
+	for i = 1, #rows do
+		local parts = {}
+		local row = rows[i]
+		for j = 1, #row do
+			local s, tone = row[j][1], row[j][2]
+			if s ~= nil and s ~= '' then
+				if nxterm.strip or tone == nil or tone == 0 then
+					insert(parts, s)
+				elseif tone == 2 then
+					insert(parts, sc('green'))
+					insert(parts, s)
+					insert(parts, sc('default'))
+				elseif tone == 3 then
+					insert(parts, sc('red'))
+					insert(parts, s)
+					insert(parts, sc('default'))
+				else
+					insert(parts, sc('dim'))
+					insert(parts, s)
+					insert(parts, sc('b_off'))
+				end
+			end
+		end
+		lines[i] = concat(parts)
+	end
+	if x ~= nil and y ~= nil then
+		local parts = {}
+		for i = 1, #lines do
+			insert(parts, cc.set(x, y + i - 1))
+			insert(parts, lines[i])
+			insert(parts, nxterm.line.erase(0))
+		end
+		return concat(parts)
+	end
+	return concat(lines, '\n')
+end
+
+local border_methods = {}
+
+function border_methods:render()
+	local lines = self.lines
+	if type(lines) ~= 'table' then lines = {} end
+	local rows = border_data.pieces(
+		num(self.progress, 0),
+		num(self.width, 40),
+		num(self.height, 15),
+		lines,
+		nxtui.tobool(self.failed)
+	)
+	return paint_border_rows(rows, self.x, self.y)
+end
+
+function nxtui.border(opt)
+	opt = opt or {}
+	local lines = opt.lines
+	if type(lines) ~= 'table' then lines = {} end
+	return setmetatable({
+		progress = num(opt.progress, 0),
+		width = num(opt.width, 40),
+		height = num(opt.height, 15),
+		lines = lines,
+		failed = nxtui.tobool(opt.failed),
+		x = opt.x,
+		y = opt.y,
+	}, { __index = border_methods })
+end
+
+function nxtui.border_demo(seconds, failed)
+	return paint_border_rows(border_data.demo(num(seconds, 0), nxtui.tobool(failed)))
 end
 
 return nxtui

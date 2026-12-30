@@ -1,6 +1,7 @@
 -- Progress bars for nxtui.
 -- Copyright (c) 2026 Ben Gordon (Benji, @benjix). MIT license.
 -- Ported from https://github.com/benjilx/cli-kit/blob/main/bars.js
+-- The ink group is original to lua-nxterm.
 -- Each drawer is function(p, w, f, h) and returns pieces { text, tone }.
 -- tone 1 is plain, 0 is dim, and a color name is that color.
 -- p is 0..1, w is a width in code points, f is a tick, h is 0..1 after full.
@@ -662,7 +663,79 @@ local tqdm = {
 	sticks = '_/|',
 }
 
+function draw.comet(p, w)
+	local x = round(p * w)
+	if x < 0 then x = 0 elseif x > w then x = w end
+	local body, head = x, ''
+	if x > 0 then
+		body = x - 1
+		head = '●'
+	end
+	local head_n = head ~= '' and 1 or 0
+	return { { crep('━', body) .. head, 1 }, { crep('·', w - body - head_n), 0 } }
+end
+
+function draw.pendulum(p, w)
+	local n = round(p * w)
+	if n < 0 then n = 0 elseif n > w then n = w end
+	local left = floor((w - n) / 2)
+	return {
+		{ crep('·', left), 0 },
+		{ crep('█', n), 1 },
+		{ crep('·', w - n - left), 0 },
+	}
+end
+
+function draw.scan(p, w, f)
+	local filled = round(p * w)
+	if filled < 0 then filled = 0 elseif filled > w then filled = w end
+	local win = min(4, w)
+	local span = w - win
+	local start = 0
+	if span > 0 then
+		local trip = span * 2
+		local step = floor(f) % trip
+		if step > span then step = trip - step end
+		start = step
+	end
+	local cells = {}
+	for i = 0, w - 1 do
+		if i >= start and i < start + win then
+			cells[#cells + 1] = { '▓', 1 }
+		elseif i < filled then
+			cells[#cells + 1] = { '━', 1 }
+		else
+			cells[#cells + 1] = { '·', 0 }
+		end
+	end
+	return join(cells)
+end
+
+function draw.ladder(p, w)
+	local x = round(p * w)
+	if x < 0 then x = 0 elseif x > w then x = w end
+	return { { crep('┬', x), 1 }, { crep('┴', w - x), 0 } }
+end
+
+local ink_ladders = {
+	heavy = ' ╸━',
+	squares = '□▢▣■',
+	checks = ' ·✓',
+	diamonds = '◇◈◆',
+	hash = ' #',
+	equals = ' -=',
+	braille_h = ' ⢀⣀⣄⣤⣴⣶⣾⣿',
+	quarters = ' ▘▀█',
+}
+
 for name, set in pairs(tqdm) do
+	local pattern = set
+	draw[name] = function(p, w)
+		return tq(pattern, p, w)
+	end
+end
+
+for name, set in pairs(ink_ladders) do
 	local pattern = set
 	draw[name] = function(p, w)
 		return tq(pattern, p, w)
@@ -679,10 +752,15 @@ local zoo = {
 	'bunny', 'worm', 'frog', 'lizard', 'spider', 'ducks', 'snail', 'bat', 'mouse', 'crab',
 }
 local blood = { 'pulse', 'drip', 'donor', 'stitch', 'vein', 'vials' }
+local ink = {
+	'heavy', 'squares', 'checks', 'diamonds', 'hash', 'equals', 'braille_h', 'quarters',
+	'comet', 'pendulum', 'scan', 'ladder',
+}
 for _, name in ipairs(scene) do group[name] = 'bars' end
 for name in pairs(tqdm) do group[name] = 'tqdm' end
 for _, name in ipairs(zoo) do group[name] = 'zoo' end
 for _, name in ipairs(blood) do group[name] = 'blood' end
+for _, name in ipairs(ink) do group[name] = 'ink' end
 
 -- seconds, start offset. The demo clock uses the same pairs as cli-kit's RUN.
 local run = {
@@ -700,6 +778,11 @@ local run = {
 	mouse = { 6, 0.62 }, crab = { 4, 0.42 },
 	pulse = { 6, 0.40 }, drip = { 12, 0.30 }, donor = { 12, 0.52 }, stitch = { 6, 0.24 },
 	vein = { 12, 0.62 }, vials = { 6, 0.46 },
+	heavy = { 8, 0.20 }, squares = { 8, 0.35 }, checks = { 6, 0.50 },
+	diamonds = { 8, 0.28 }, hash = { 6, 0.40 }, equals = { 6, 0.22 },
+	braille_h = { 10, 0.48 }, quarters = { 8, 0.33 },
+	comet = { 8, 0.44 }, pendulum = { 8, 0.55 }, scan = { 6, 0.38 },
+	ladder = { 6, 0.26 },
 }
 
 return { draw = draw, group = group, run = run }

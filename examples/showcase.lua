@@ -61,8 +61,20 @@ local function get_size()
   return sz[1] or sz.width or 80, sz[2] or sz.height or 24
 end
 
--- crude but portable sleep (seconds, fractional ok on most systems)
+-- Real time when LuaSocket is installed. os.time is whole seconds.
+local socket_ok, socket = pcall(require, 'socket')
+if not socket_ok then socket = nil end
+
+local function now()
+  if socket and socket.gettime then return socket.gettime() end
+  return os.time()
+end
+
 local function sleep(sec)
+  if socket and socket.sleep then
+    socket.sleep(sec)
+    return
+  end
   os.execute(string.format('sleep %.3f', sec))
 end
 
@@ -230,12 +242,12 @@ local function main()
   local plasma_h = math.max(5, rows - (flag_y + flag_h + 3))
   local plasma_y = rows - plasma_h - 1
 
-  local t0 = os.clock()
+  local t0 = now()
   local frame = 0
   local max_frames = 600          -- ~30 s at ~20 fps
 
   while frame < max_frames do
-    local t = os.clock() - t0
+    local t = now() - t0
     frame = frame + 1
 
     write(nxterm.mode.sync(true))   -- begin synchronized update

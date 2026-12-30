@@ -2,7 +2,7 @@
 -- Formal tour of nxterm and nxtui.
 --   lua examples/demo.lua
 -- Opens on colors and a handful of spinners, then a few progress bars,
--- then six charts, then twelve text effects, then a wall of all 116 spinners. Each page keeps moving. A key advances
+-- then the window edge, then six charts, then the text effects, then a wall of all 136 spinners. Each page keeps moving. A key advances
 -- to the next screen. Ctrl-C quits and restores the terminal.
 
 local src = arg and arg[0] or ''
@@ -46,7 +46,7 @@ local function act_styles(cols, rows)
 	local right_x = left.x + left.w + 2
 	local right_w = cols - right_x
 	local right = nxtui.panel({
-		x = right_x, y = 3, w = right_w, h = rows - 4, visible = true, title = 'a few of 116',
+		x = right_x, y = 3, w = right_w, h = rows - 4, visible = true, title = 'a few of 136',
 		style = { border = 'double', bold = true, color = { border = 'magenta' } },
 	})
 	local samples = {
@@ -133,7 +133,7 @@ local function act_bars(cols, rows)
 		local seconds = frame * tick
 		local tick_i = floor(seconds * 30)
 		write(nxterm.mode.sync(true))
-		local banner = '  lua-nxterm    a few of 52 bars'
+		local banner = '  lua-nxterm    a few of 64 bars'
 		if #banner > usable then banner = banner:sub(1, usable) end
 		write(cur.set(1, 1) .. sc('bg_#0f172a white bold') .. banner
 			.. string.rep(' ', usable - #banner) .. sc('reset'))
@@ -150,6 +150,54 @@ local function act_bars(cols, rows)
 			local label = featured_bars[i]
 			write(cur.set(1, row) .. sc.dim(label .. string.rep(' ', label_w - #label)) .. sc('reset'))
 			write(item:render(tick_i, h))
+			row = row + 1
+		end
+		write(note:render(floor(seconds * 1000 / note.interval) + 1))
+		write(nxterm.mode.sync(false))
+		flush()
+		local key = gallery.poll_key(tick)
+		if key then break end
+		frame = frame + 1
+		if key == nil and frame >= 50 then break end
+	end
+end
+
+local function act_border(cols, rows)
+	local usable = cols - 1
+	local top, bot = 3, rows - 1
+	if bot < top then bot = top end
+	local room = bot - top + 1
+	local note = nxtui.spinner({
+		name = 'dots', text = 'press a key', color = 'cyan', x = 1, y = rows,
+	})
+	local tick = 0.08
+	local frame = 0
+	while true do
+		local seconds = (frame * tick) % 8
+		write(nxterm.mode.sync(true))
+		local banner = '  lua-nxterm    window edge'
+		if #banner > usable then banner = banner:sub(1, usable) end
+		write(cur.set(1, 1) .. sc('bg_#0f172a white bold') .. banner
+			.. string.rep(' ', usable - #banner) .. sc('reset'))
+		write(gallery.rainbow(cols, 2, frame))
+		local text = nxtui.border_demo(seconds)
+		local start, n, row = 1, #text, 0
+		while row < room do
+			local nl = text:find('\n', start, true)
+			local line
+			if nl then
+				line = text:sub(start, nl - 1)
+				start = nl + 1
+			else
+				line = text:sub(start)
+				start = n + 1
+			end
+			write(cur.set(1, top + row) .. line .. nxterm.line.erase(0))
+			row = row + 1
+			if start > n then break end
+		end
+		while row < room do
+			write(cur.set(1, top + row) .. nxterm.line.erase(0))
 			row = row + 1
 		end
 		write(note:render(floor(seconds * 1000 / note.interval) + 1))
@@ -223,7 +271,7 @@ local function act_prints(cols, rows)
 	while true do
 		local seconds = frame * tick
 		write(nxterm.mode.sync(true))
-		local banner = '  lua-nxterm    twelve text effects'
+		local banner = '  lua-nxterm    text effects'
 		if #banner > usable then banner = banner:sub(1, usable) end
 		write(cur.set(1, 1) .. sc('bg_#0f172a white bold') .. banner
 			.. string.rep(' ', usable - #banner) .. sc('reset'))
@@ -267,6 +315,7 @@ local function main()
 	flush()
 	act_styles(cols, rows)
 	act_bars(cols, rows)
+	act_border(cols, rows)
 	act_charts(cols, rows)
 	act_prints(cols, rows)
 	gallery.run({

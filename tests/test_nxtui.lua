@@ -144,7 +144,10 @@ do
 		end
 		eq('border row ' .. name, ok, true)
 	end
-	eq('border count', nstyles, 63)
+	eq('border count', nstyles, 79)
+	local orbit = nxtui.borders.orbit
+	eq('orbit corner', nxtui.draw.rect(3, 3, 1, 1, 'orbit'):find(orbit[1], 1, true) ~= nil, true)
+	eq('orbit next corner', nxtui.borders.orbit[2], '◝')
 
 	nxtui.borders.custom_test = { 'A', 'B', 'C', 'D', 'e', 'f', 'g', 'h', 'i', 'j', 'k' }
 	eq('added name', nxtui.draw.hline(1, 1, 1, 'custom_test'), set(1, 1) .. 'e')
@@ -154,6 +157,101 @@ do
 
 	local named = errmsg(function() nxtui.draw.rect(4, 3, 1, 1, 'nope') end)
 	eq('unknown names itself', named:find("unknown border style 'nope'", 1, true) ~= nil, true)
+
+	local circle2 = set(1, 1) .. '┌┐' .. set(1, 2) .. '└┘'
+	local circle3 = set(1, 1) .. '┌─┐' .. set(1, 2) .. '│' .. set(3, 2) .. '│' .. set(1, 3) .. '└─┘'
+	local circle4 = set(2, 1) .. '──' .. set(1, 2) .. '│' .. set(4, 2) .. '│'
+		.. set(1, 3) .. '│' .. set(4, 3) .. '│' .. set(2, 4) .. '──'
+	local flat = set(1, 1) .. '┌──┐' .. set(1, 2) .. '└──┘'
+	eq('circle 2', nxtui.draw.circle(2), circle2)
+	eq('circle 3', nxtui.draw.circle(3, 1, 1, 'light'), circle3)
+	eq('circle 3 default', nxtui.draw.circle(3), circle3)
+	eq('circle 4', nxtui.draw.circle(4), circle4)
+	eq('circle small', nxtui.draw.circle(1), nil)
+	eq('circle truncates', nxtui.draw.circle(4.9), circle4)
+	eq('eclipse 4x2', nxtui.draw.eclipse(4, 2), flat)
+	eq('eclipse small', nxtui.draw.eclipse(4, 1), nil)
+	eq('eclipse tiny skips style', nxtui.draw.eclipse(1, 8, 1, 1, 'nope'), nil)
+	eq('eclipse truncates', nxtui.draw.eclipse(4.8, 2.2), flat)
+	eq('eclipse origin', nxtui.draw.eclipse(4, 2), nxtui.draw.eclipse(4, 2, 1, 1))
+	for d = 2, 12 do
+		eq('circle is eclipse ' .. d, nxtui.draw.circle(d, 2, 3, 'rounded'), nxtui.draw.eclipse(d, d, 2, 3, 'rounded'))
+		local drawn = nxtui.draw.circle(d)
+		eq('circle drawn ' .. d, type(drawn) == 'string' and #drawn > 0, true)
+		eq('circle leaves interior ' .. d, drawn:find(' ', 1, true), nil)
+	end
+	local ascii3 = set(1, 1) .. '+-+' .. set(1, 2) .. '|' .. set(3, 2) .. '|' .. set(1, 3) .. '+-+'
+	eq('circle ascii', nxtui.draw.circle(3, 1, 1, 'ascii'), ascii3)
+	eq('circle row', nxtui.draw.circle(3, 1, 1, nxtui.borders.ascii), ascii3)
+	eq('circle rounded', nxtui.draw.circle(3, 1, 1, 'rounded'):find('╭', 1, true) ~= nil, true)
+	local wide_ring = nxtui.draw.eclipse(12, 6, 1, 1, 'light')
+	eq('eclipse side', wide_ring:find(set(1, 3) .. '│', 1, true) ~= nil, true)
+	eq('eclipse hollow', wide_ring:find(set(6, 3), 1, true), nil)
+	errors('circle style 0', function() nxtui.draw.circle(4, 1, 1, 0) end)
+	errors('circle style fraction', function() nxtui.draw.circle(4, 1, 1, 1.5) end)
+	errors('eclipse style', function() nxtui.draw.eclipse(4, 4, 1, 1, 'nope') end)
+
+	eq('fill hash', nxtui.draw.fill(2, 3, 4, 2, '#'), set(2, 3) .. '####' .. set(2, 4) .. '####')
+	eq('fill default', nxtui.draw.fill(1, 1, 2, 1), set(1, 1) .. '──')
+	eq('fill style', nxtui.draw.fill(1, 1, 2, 1, nil, 'heavy'), set(1, 1) .. '━━')
+	eq('fill char wins', nxtui.draw.fill(1, 1, 2, 1, '#'), nxtui.draw.fill(1, 1, 2, 1, '#', 'heavy'))
+	eq('fill origin', nxtui.draw.fill(nil, nil, 2, 1, 'a'), nxtui.draw.fill(1, 1, 2, 1, 'a'))
+	eq('fill short w', nxtui.draw.fill(1, 1, 0, 2, '#'), nil)
+	eq('fill short h', nxtui.draw.fill(1, 1, 2, 0, '#'), nil)
+	eq('fill fraction', nxtui.draw.fill(1, 1, 2.9, 1.2, 'x'), set(1, 1) .. 'xx')
+	eq('fill box char', nxtui.draw.fill(1, 1, 2, 1, '─'), set(1, 1) .. '──')
+	local acute = string.char(0xC3, 0xA9)
+	eq('fill acute', nxtui.draw.fill(1, 1, 2, 1, acute), set(1, 1) .. acute .. acute)
+	eq('fill no EL', nxtui.draw.fill(1, 1, 3, 2, '#'):find('K', 1, true), nil)
+	local cjk = string.char(0xE4, 0xBD, 0xA0)
+	local wide_fill = errmsg(function() nxtui.draw.fill(1, 1, 2, 1, cjk) end)
+	eq('fill wide', wide_fill:find('fill character must be one cell', 1, true) ~= nil, true)
+	local two = errmsg(function() nxtui.draw.fill(1, 1, 2, 1, 'ab') end)
+	eq('fill two', two:find('fill character must be one cell', 1, true) ~= nil, true)
+	local mark = string.char(0xCC, 0x81)
+	local comb = errmsg(function() nxtui.draw.fill(1, 1, 2, 1, mark) end)
+	eq('fill combiner', comb:find('fill character must be one cell', 1, true) ~= nil, true)
+	local bad_utf = errmsg(function() nxtui.draw.fill(1, 1, 1, 1, string.char(0xE4, 0xBD)) end)
+	eq('fill bad utf8', bad_utf:find('fill character must be one cell', 1, true) ~= nil, true)
+	local fill_style = errmsg(function() nxtui.draw.fill(1, 1, 2, 1, '#', 0) end)
+	eq('fill style 0', fill_style:find("unknown border style '0'", 1, true) ~= nil, true)
+	errors('fill style name', function() nxtui.draw.fill(1, 1, 2, 1, nil, 'nope') end)
+
+	local blank = set(3, 4) .. '  ' .. set(3, 5) .. '  '
+	eq('clear', nxtui.draw.clear(3, 4, 2, 2), blank)
+	eq('clear is spaces', nxtui.draw.clear(3, 4, 2, 2), nxtui.draw.fill(3, 4, 2, 2, ' '))
+	eq('clear short', nxtui.draw.clear(1, 1, 0, 1), nil)
+	eq('clear no EL', nxtui.draw.clear(1, 1, 5, 3):find('K', 1, true), nil)
+	local spaces = 0
+	for _ in nxtui.draw.clear(1, 1, 5, 3):gmatch(' ') do spaces = spaces + 1 end
+	eq('clear width', spaces, 15)
+
+	eq('line row', nxtui.draw.line(2, 4, 4, 4), nxtui.draw.hline(3, 2, 4, 'light'))
+	eq('line row reversed', nxtui.draw.line(4, 4, 2, 4, 'heavy'), nxtui.draw.hline(3, 2, 4, 'heavy'))
+	eq('line col', nxtui.draw.line(5, 6, 5, 8), nxtui.draw.vline(3, 5, 6, 'light'))
+	eq('line col reversed', nxtui.draw.line(5, 8, 5, 6, 'double'), nxtui.draw.vline(3, 5, 6, 'double'))
+	eq('line point', nxtui.draw.line(2, 3, 2, 3), nxtui.draw.hline(1, 2, 3))
+	eq('line floors', nxtui.draw.line(1.2, 1.8, 3.9, 1.2), nxtui.draw.hline(3, 1, 1))
+	eq('line missing', nxtui.draw.line(1, 1, 4), nil)
+	eq('line missing skips style', nxtui.draw.line(nil, 1, 2, 2, 'nope'), nil)
+	eq('line shallow', nxtui.draw.line(1, 1, 6, 2), set(1, 1) .. '──╲' .. set(4, 2) .. '───')
+	eq('line shallow ascii', nxtui.draw.line(1, 1, 6, 2, 'ascii'), set(1, 1) .. '--\\' .. set(4, 2) .. '---')
+	eq('line diagonal', nxtui.draw.line(1, 1, 4, 4),
+		set(1, 1) .. '╲' .. set(2, 2) .. '╲' .. set(3, 3) .. '╲' .. set(4, 4) .. '╲')
+	eq('line diagonal back', nxtui.draw.line(4, 4, 1, 1),
+		set(4, 4) .. '╲' .. set(3, 3) .. '╲' .. set(2, 2) .. '╲' .. set(1, 1) .. '╲')
+	eq('line diagonal up', nxtui.draw.line(1, 4, 4, 1),
+		set(1, 4) .. '╱' .. set(2, 3) .. '╱' .. set(3, 2) .. '╱' .. set(4, 1) .. '╱')
+	eq('line steep', nxtui.draw.line(1, 1, 2, 5),
+		set(1, 1) .. '│' .. set(1, 2) .. '╲' .. set(2, 3) .. '│' .. set(2, 4) .. '│' .. set(2, 5) .. '│')
+	eq('line ascii row', nxtui.draw.line(1, 1, 4, 1, nxtui.borders.ascii), nxtui.draw.hline(4, 1, 1, 'ascii'))
+	eq('line block point', nxtui.draw.line(1, 1, 1, 1, 'block'), set(1, 1) .. '█')
+	eq('line block diag', nxtui.draw.line(1, 1, 2, 2, 'block'), set(1, 1) .. '█' .. set(2, 2) .. '█')
+	eq('line no EL', nxtui.draw.line(1, 1, 6, 4):find('K', 1, true), nil)
+	errors('line style 0', function() nxtui.draw.line(1, 1, 4, 2, 0) end)
+	errors('line style fraction', function() nxtui.draw.line(1, 1, 3, 3, 1.5) end)
+	local line_named = errmsg(function() nxtui.draw.line(1, 1, 3, 2, 'nope') end)
+	eq('line unknown', line_named:find("unknown border style 'nope'", 1, true) ~= nil, true)
 end
 
 -- panel render
@@ -180,6 +278,38 @@ do
 	local got = trunc:render()
 	eq('title truncated', got:find(' Hel', 1, true) ~= nil, true)
 	eq('title not whole', got:find('Hello', 1, true), nil)
+
+	local ascii_fit = nxtui.panel({ visible = true, w = 8, h = 3, title = 'Cat' })
+	eq('ascii title fits', ascii_fit:render():find(' Cat ', 1, true) ~= nil, true)
+
+	local acute = string.char(0xC3, 0xA9)
+	local accented = nxtui.panel({ visible = true, w = 6, h = 3, title = acute .. acute })
+	eq('accent title fits', accented:render():find(' ' .. acute .. acute .. ' ', 1, true) ~= nil, true)
+
+	local cjk = string.char(0xE4, 0xBD, 0xA0)
+	local wide = nxtui.panel({ visible = true, w = 4, h = 3, title = cjk })
+	local wide_got = wide:render()
+	eq('wide title dropped', wide_got:find(cjk, 1, true), nil)
+	eq('wide title keeps space', wide_got:find(nxterm.cursor.set(2, 1) .. ' ', 1, true) ~= nil, true)
+
+	local mark = string.char(0xCC, 0x81)
+	local combined = nxtui.panel({ visible = true, w = 4, h = 3, title = 'e' .. mark })
+	local combined_got = combined:render()
+	eq('combining mark kept', combined_got:find(' e' .. mark, 1, true) ~= nil, true)
+	eq('combining mark fills cells', combined_got:find(' e' .. mark .. ' ', 1, true), nil)
+
+	local partial = string.char(0xE3)
+	local broken = nxtui.panel({ visible = true, w = 10, h = 3, title = 'OK' .. partial })
+	local broken_got = broken:render()
+	eq('malformed renders', type(broken_got), 'string')
+	eq('malformed keeps ascii', broken_got:find(' OK', 1, true) ~= nil, true)
+	eq('malformed drops partial', broken_got:find(partial, 1, true), nil)
+	local lone = nxtui.panel({
+		visible = true, w = 10, h = 3, title = string.char(0xE3, 0x80) .. 'Z',
+	})
+	local lone_got = lone:render()
+	eq('malformed middle renders', type(lone_got), 'string')
+	eq('malformed keeps follower', lone_got:find('Z', 1, true) ~= nil, true)
 
 	local italic = nxtui.panel({
 		visible = true, w = 4, h = 2, style = { border = 'light', italic = true },
@@ -249,9 +379,12 @@ end
 -- spinners
 do
 	local names = nxtui.spinners()
-	eq('spinner count', #names, 116)
+	eq('spinner count', #names, 136)
 	eq('spinner first', names[1], 'dots')
-	eq('spinner last', names[116], 'done')
+	eq('spinner last', names[136], 'slash_run')
+	eq('spinner done stays', names[116], 'done')
+	eq('orbit frame', nxtui.spinners('orbit').frames[1], '◜')
+	eq('orbit interval', nxtui.spinners('orbit').interval, 80)
 	names[1] = 'nope'
 	eq('spinner order copy', nxtui.spinners()[1], 'dots')
 	local dots = nxtui.spinners('dots')
@@ -315,8 +448,8 @@ do
 	local tail = ' ' .. CSI .. '0K'
 
 	local names = nxtui.bars()
-	eq('bar count', #names, 52)
-	local groups = { bars = 0, tqdm = 0, zoo = 0, blood = 0 }
+	eq('bar count', #names, 64)
+	local groups = { bars = 0, tqdm = 0, zoo = 0, blood = 0, ink = 0 }
 	local ordered = true
 	for i, name in ipairs(names) do
 		if i > 1 and names[i] < names[i - 1] then ordered = false end
@@ -332,6 +465,7 @@ do
 	eq('bar group tqdm', groups.tqdm, 12)
 	eq('bar group zoo', groups.zoo, 10)
 	eq('bar group blood', groups.blood, 6)
+	eq('bar group ink', groups.ink, 12)
 	local unknown = errmsg(function() nxtui.bars('no-such-bar') end)
 	eq('unknown bar', unknown:find("unknown bar 'no-such-bar'", 1, true) ~= nil, true)
 	errors('bar bad name', function() nxtui.bar({ name = 'nope' }) end)
@@ -355,6 +489,11 @@ do
 	eq('eighths half', plain('eighths', 0.5), string.rep('█', 13) .. string.rep(' ', 13) .. tail)
 	eq('eighths full', plain('eighths', 1), string.rep('█', 26) .. tail)
 	eq('smooth full', plain('smooth', 1), string.rep('█', 26) .. tail)
+	eq('hash 0', plain('hash', 0), string.rep(' ', 26) .. tail)
+	eq('hash full', plain('hash', 1), string.rep('#', 26) .. tail)
+	eq('ladder 0', plain('ladder', 0), string.rep('┴', 26) .. tail)
+	eq('ladder full', plain('ladder', 1), string.rep('┬', 26) .. tail)
+	eq('pendulum full', plain('pendulum', 1), string.rep('█', 26) .. tail)
 	eq('decode frame', plain('decode', 0.4, 7), 'worth ever!?=+#/>%<<=*++?=' .. tail)
 	eq('water moves', plain('water', 0.5, 0) ~= plain('water', 0.5, 10), true)
 
@@ -683,6 +822,22 @@ he[38;5;80m$[39mlo, world]===],
 h$*>+/ ?&&#>]===],
 		['decode-t7'] = [===[
 h$*/#% $!<!?]===],
+		['redact-0'] = '██████ █████',
+		['redact-0.4'] = 'hell██ █████',
+		['spark-0'] = '·',
+		['spark-0.4'] = 'he✦✦✧✧',
+		['mirror-0'] = '',
+		['mirror-0.4'] = ' ,olleh',
+		['ticker-0'] = '············hello, world',
+		['ticker-0.4'] = '········hello, world',
+		['spell-0'] = 'aivsx, jfgat',
+		['spell-0.4'] = 'helfp, zxley',
+		['ghost-0'] = 'hello, world',
+		['ghost-0.4'] = 'hello, world',
+		['beacon-0'] = 'hello, world',
+		['beacon-0.4'] = 'hello, world',
+		['cascade-0'] = "'",
+		['cascade-0.4'] = 'h_..··',
 		['rows-0'] = [===[
 typewriter   hello, █
 flip         hdjik, ofhaq
@@ -695,7 +850,15 @@ fade         hello, wo
 highlight    hello, world
 shuffle      hewlrl dlo,o
 glitch       he*!>, worl!
-rain         ·e.·o, w _ld]===],
+rain         ·e.·o, w _ld
+redact       hell██ █████
+spark        hell✦✦ ··
+mirror       ,olleh
+ticker       ··········hello, world
+spell        hello, jfgat
+ghost        hello, world
+beacon       hello, world
+cascade      hell_. ··'']===],
 		['rows-40'] = [===[
 typewriter   hello, world█
 flip         hello, world
@@ -708,7 +871,15 @@ fade         hello, world
 highlight    hello, world
 shuffle      hello, world
 glitch       hello, world
-rain         hello, world]===],
+rain         hello, world
+redact       hello, world
+spark        hello, world
+mirror       hello, world
+ticker       hello, world
+spell        hello, world
+ghost        hello, world
+beacon       hello, world
+cascade      hello, world]===],
 		['rows-c-0'] = [===[
 [38;5;244mtypewriter   [39mhello, █
 [38;5;244mflip         [39mh[38;5;245mdjik,[39m [38;5;245mofhaq[39m
@@ -721,7 +892,15 @@ rain         hello, world]===],
 [38;5;244mhighlight    [39mhello[7m, world[27m
 [38;5;244mshuffle      [39mhe[38;5;245mwlrl[39m [38;5;245mdlo,o[39m
 [38;5;244mglitch       [39mhe[38;5;80m*![39m[38;5;203m>[39m, worl[38;5;80m![39m
-[38;5;244mrain         [39m[38;5;247m·[39me[38;5;247m.·[39mo, w [38;5;247m_[39mld]===],
+[38;5;244mrain         [39m[38;5;247m·[39me[38;5;247m.·[39mo, w [38;5;247m_[39mld
+[38;5;244mredact       [39mhell██ █████
+[38;5;244mspark        [39mhell✦✦ [38;5;240m··[39m
+[38;5;244mmirror       [39m[38;5;245m,olleh[39m
+[38;5;244mticker       [39m[38;5;239m··········[39mhello, world
+[38;5;244mspell        [39mhello, [38;5;244mjfgat[39m
+[38;5;244mghost        [39m[38;5;249mhello, world[39m
+[38;5;244mbeacon       [39mhell[7mo, [27mworld
+[38;5;244mcascade      [39mhell[38;5;246m_.[39m [38;5;246m··''[39m]===],
 	}
 
 	local function line(name, text, at, tick)
@@ -729,8 +908,8 @@ rain         hello, world]===],
 	end
 
 	local names = nxtui.prints()
-	eq('print count', #names, 12)
-	eq('print order', table.concat(names, ','), 'typewriter,flip,decode,slide,unfold,squeeze,wave,fade,highlight,shuffle,glitch,rain')
+	eq('print count', #names, 20)
+	eq('print order', table.concat(names, ','), 'typewriter,flip,decode,slide,unfold,squeeze,wave,fade,highlight,shuffle,glitch,rain,redact,spark,mirror,ticker,spell,ghost,beacon,cascade')
 	names[1] = 'nope'
 	eq('print order copy', nxtui.prints()[1], 'typewriter')
 	local unknown = errmsg(function() nxtui.print({ name = 'no-such-print' }) end)
@@ -755,6 +934,17 @@ rain         hello, world]===],
 	eq('seconds shuffle', nxtui.print({ name = 'shuffle' }):seconds(), 0.25 + 12 * 0.08)
 	eq('seconds glitch', nxtui.print({ name = 'glitch' }):seconds(), 1.3)
 	eq('seconds rain', nxtui.print({ name = 'rain' }):seconds(), 1.25)
+	eq('seconds redact', nxtui.print({ name = 'redact' }):seconds(), 0.25 + 12 * 0.08)
+	eq('seconds spark', nxtui.print({ name = 'spark' }):seconds(), 0.4 + 12 * 0.06)
+	eq('seconds mirror', nxtui.print({ name = 'mirror' }):seconds(), 1.0)
+	eq('seconds ticker', nxtui.print({ name = 'ticker' }):seconds(), 1.2)
+	eq('seconds spell', nxtui.print({ name = 'spell' }):seconds(), 0.3 + 12 * 0.07)
+	eq('seconds ghost', nxtui.print({ name = 'ghost' }):seconds(), 0.9)
+	eq('seconds beacon', nxtui.print({ name = 'beacon' }):seconds(), 1.1)
+	eq('seconds cascade', nxtui.print({ name = 'cascade' }):seconds(), 0.5 + 12 * 0.06)
+	eq('redact start', line('redact', 'hello, world', 0), '██████ █████')
+	eq('spark start', line('spark', 'hello, world', 0), '·')
+	eq('ticker start', line('ticker', 'hi', 0), '··hi')
 	eq('seconds empty', nxtui.print({ name = 'typewriter', text = '' }):seconds(), 0)
 	eq('seconds code points', nxtui.print({ name = 'typewriter', text = hello }):seconds(), 5 * 0.125)
 	eq('unicode render', type(nxtui.print({ name = 'wave', text = hello }):render(0.2)), 'string')
@@ -806,7 +996,7 @@ rain         hello, world]===],
 	eq('demo 40', nxtui.print_demo(40), gold['rows-40'])
 	eq('demo moves', nxtui.print_demo(40) == gold['rows-0'], false)
 	local _, newlines = gold['rows-0']:gsub('\n', '')
-	eq('demo lines', newlines, 11)
+	eq('demo lines', newlines, 19)
 	local picture = nxtui.print_demo(0)
 	local seen = true
 	for _, name in ipairs(nxtui.prints()) do
@@ -816,7 +1006,7 @@ rain         hello, world]===],
 	local empty_demo = nxtui.print_demo(0, '')
 	eq('demo empty differs', empty_demo == nxtui.print_demo(0), false)
 	local _, empty_lines = empty_demo:gsub('\n', '')
-	eq('demo empty lines', empty_lines, 11)
+	eq('demo empty lines', empty_lines, 19)
 	local empty_names = true
 	for _, name in ipairs(nxtui.prints()) do
 		if not empty_demo:find(name, 1, true) then empty_names = false end
@@ -835,6 +1025,146 @@ rain         hello, world]===],
 	eq('glitch palette', (glitch:find('38;5;203', 1, true) or glitch:find('38;5;80', 1, true)) ~= nil, true)
 	eq('rows color', nxtui.print_demo(0), gold['rows-c-0'])
 	eq('rows label color', gold['rows-c-0']:find(CSI .. '38;5;244m', 1, true) ~= nil, true)
+	nxterm.strip = prev
+end
+
+-- window-edge frame (cli-kit border.js). nxtui.borders stays the glyph table.
+do
+	local prev = nxterm.strip
+	local function strip_sgr(s)
+		return (s:gsub('\27%[[0-9;]*m', ''))
+	end
+	local function frame(p, w, h, lines, failed)
+		return nxtui.border({
+			progress = p, width = w, height = h, lines = lines, failed = failed,
+		}):render()
+	end
+	local function rows_of(picture)
+		local out, start = {}, 1
+		while true do
+			local nl = picture:find('\n', start, true)
+			if not nl then
+				out[#out + 1] = picture:sub(start)
+				break
+			end
+			out[#out + 1] = picture:sub(start, nl - 1)
+			start = nl + 1
+		end
+		return out
+	end
+
+	eq('glyph table stays', type(nxtui.borders), 'table')
+	eq('glyph light stays', nxtui.borders.light[1], '┌')
+
+	nxterm.strip = true
+	local empty = frame(0, 8, 5)
+	local empty_rows = {
+		'╭' .. string.rep('─', 6) .. '╮',
+		'│' .. string.rep(' ', 6) .. '│',
+		'│' .. string.rep(' ', 6) .. '│',
+		'│' .. string.rep(' ', 6) .. '│',
+		'╰' .. string.rep('─', 6) .. '╯',
+	}
+	eq('border empty', empty, table.concat(empty_rows, '\n'))
+	local hi_rows = {
+		empty_rows[1],
+		empty_rows[2],
+		'│  Hi  │',
+		empty_rows[4],
+		empty_rows[5],
+	}
+	eq('border text', frame(0, 8, 5, { 'Hi' }), table.concat(hi_rows, '\n'))
+	local cut_rows = {
+		empty_rows[1],
+		empty_rows[2],
+		'│  H…  │',
+		empty_rows[4],
+		empty_rows[5],
+	}
+	eq('border clips', frame(0, 8, 5, { 'Hello' }), table.concat(cut_rows, '\n'))
+	local colored = '\27[32mHi\27[39m'
+	eq('border measures plain', strip_sgr(frame(0, 8, 5, { colored })), table.concat(hi_rows, '\n'))
+	local full_rows = {
+		'┏' .. string.rep('━', 6) .. '┓',
+		'┃' .. string.rep(' ', 6) .. '┃',
+		'┃  Hi  ┃',
+		'┃' .. string.rep(' ', 6) .. '┃',
+		'┗' .. string.rep('━', 6) .. '┛',
+	}
+	eq('border full', frame(1, 8, 5, { 'Hi' }), table.concat(full_rows, '\n'))
+	eq('border over full', frame(2, 8, 5, { 'Hi' }), table.concat(full_rows, '\n'))
+	eq('border under empty', frame(-1, 8, 5), empty)
+	local one = {
+		'┏' .. string.rep('─', 6) .. '╮',
+		empty_rows[2], empty_rows[3], empty_rows[4], empty_rows[5],
+	}
+	eq('border first cell', frame(0.5 / 22, 8, 5), table.concat(one, '\n'))
+	local half = {
+		'┏' .. string.rep('━', 6) .. '┓',
+		'│' .. string.rep(' ', 6) .. '┃',
+		'│' .. string.rep(' ', 6) .. '┃',
+		'│' .. string.rep(' ', 6) .. '┃',
+		'╰' .. string.rep('─', 6) .. '╯',
+	}
+	eq('border half', frame(0.5, 8, 5), table.concat(half, '\n'))
+	eq('border width floor', frame(0, 8.9, 5), empty)
+	eq('border narrow', frame(0, 2, 5), empty)
+	eq('border short', frame(0, 8, 1), frame(0, 8, 3))
+	eq('border no lines', frame(0, 8, 3, { 'Hi' }):find('Hi', 1, true), nil)
+	eq('border strip has no esc', empty:find('\27', 1, true), nil)
+
+	local moved = nxtui.border({ progress = 0, width = 8, height = 5 })
+	moved.lines = { 'Hi' }
+	moved.progress = 1
+	eq('border fields update', moved:render(), table.concat(full_rows, '\n'))
+	moved.x = 2
+	eq('border one coordinate', moved:render(), table.concat(full_rows, '\n'))
+	moved.y = 4
+	local placed = {}
+	for i, line in ipairs(rows_of(table.concat(full_rows, '\n'))) do
+		placed[i] = set(2, 3 + i) .. line .. CSI .. '0K'
+	end
+	eq('border cursor', moved:render(), table.concat(placed))
+	eq('border cursor has no newline', moved:render():find('\n', 1, true), nil)
+
+	local start = nxtui.border_demo(0)
+	eq('border demo 0', start:find('npm install', 1, true) ~= nil, true)
+	eq('border demo package', start:find('zod', 1, true) ~= nil, true)
+	eq('border demo count', start:find('25 of 212 packages', 1, true) ~= nil, true)
+	eq('border demo percent', start:find('12%', 1, true) ~= nil, true)
+	eq('border demo has both edges', start:find('╮', 1, true) ~= nil and start:find('┏', 1, true) ~= nil, true)
+	eq('border demo default', nxtui.border_demo(), start)
+	local done = nxtui.border_demo(8)
+	eq('border demo done', done:find('added 212 packages', 1, true) ~= nil, true)
+	eq('border demo in', done:find('in 8s', 1, true) ~= nil, true)
+	eq('border demo hundred', done:find('100%', 1, true) ~= nil, true)
+	eq('border demo done edge', done:find('╭', 1, true), nil)
+	eq('border demo moves', nxtui.border_demo(4) == start, false)
+	local failed = nxtui.border_demo(5, true)
+	eq('border demo fail', failed:find('404 not found lodahs', 1, true) ~= nil, true)
+	eq('border demo fail at', failed:find('failed at 71%', 1, true) ~= nil, true)
+	eq('border demo fail count', failed:find('151 of 212 packages', 1, true) ~= nil, true)
+	eq('border demo off', nxtui.border_demo(5, 'off'), nxtui.border_demo(5))
+
+	nxterm.strip = false
+	local plain_empty = empty
+	local colored_empty = frame(0, 8, 5)
+	eq('border dim', colored_empty:find(CSI .. '2m', 1, true) ~= nil, true)
+	eq('border dim off', colored_empty:find(CSI .. '22m', 1, true) ~= nil, true)
+	eq('border empty not green', colored_empty:find(CSI .. '32m', 1, true), nil)
+	eq('border dim glyphs', strip_sgr(colored_empty), plain_empty)
+	local colored_full = frame(1, 8, 5, { 'Hi' })
+	eq('border green', colored_full:find(CSI .. '32m', 1, true) ~= nil, true)
+	eq('border green off', colored_full:find(CSI .. '39m', 1, true) ~= nil, true)
+	eq('border full not dim', colored_full:find(CSI .. '2m', 1, true), nil)
+	eq('border green glyphs', strip_sgr(colored_full), table.concat(full_rows, '\n'))
+	local colored_fail = nxtui.border({
+		progress = 1, width = 8, height = 5, lines = { 'Hi' }, failed = true,
+	}):render()
+	eq('border red', colored_fail:find(CSI .. '31m', 1, true) ~= nil, true)
+	eq('border fail not green', colored_fail:find(CSI .. '32m', 1, true), nil)
+	eq('border red glyphs', strip_sgr(colored_fail), table.concat(full_rows, '\n'))
+	eq('border demo color', nxtui.border_demo(0):find(CSI .. '32m', 1, true) ~= nil, true)
 	nxterm.strip = prev
 end
 

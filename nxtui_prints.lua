@@ -5,6 +5,8 @@
 -- tone 1 is plain. A number below 1 is a gray. 'inv', 'red', and 'cyan'
 -- are inverse, red, and cyan. nxtui paints the cells.
 -- The reveal loop from print.js is not part of this module.
+-- redact, spark, mirror, ticker, spell, ghost, beacon, and cascade
+-- are original to lua-nxterm.
 
 local floor, ceil = math.floor, math.ceil
 local min, max = math.min, math.max
@@ -20,6 +22,7 @@ local NUM = '0123456789'
 local names = {
 	'typewriter', 'flip', 'decode', 'slide', 'unfold', 'squeeze',
 	'wave', 'fade', 'highlight', 'shuffle', 'glitch', 'rain',
+	'redact', 'spark', 'mirror', 'ticker', 'spell', 'ghost', 'beacon', 'cascade',
 }
 
 -- Loop length in seconds, and where the picture is when it opens.
@@ -36,6 +39,14 @@ local run = {
 	shuffle = { 3, 0.35 },
 	glitch = { 2, 0.4 },
 	rain = { 3, 0.62 },
+	redact = { 3, 0.4 },
+	spark = { 3, 0.5 },
+	mirror = { 2.4, 0.3 },
+	ticker = { 2.4, 0.2 },
+	spell = { 3, 0.55 },
+	ghost = { 2.4, 0.7 },
+	beacon = { 2.4, 0.45 },
+	cascade = { 3, 0.6 },
 }
 
 local function rnd(x)
@@ -136,6 +147,14 @@ local function duration(name, L)
 	if name == 'shuffle' then return 0.25 + L * 0.08 end
 	if name == 'glitch' then return 1.3 end
 	if name == 'rain' then return 1.25 end
+	if name == 'redact' then return 0.25 + L * 0.08 end
+	if name == 'spark' then return 0.4 + L * 0.06 end
+	if name == 'mirror' then return 1.0 end
+	if name == 'ticker' then return 1.2 end
+	if name == 'spell' then return 0.3 + L * 0.07 end
+	if name == 'ghost' then return 0.9 end
+	if name == 'beacon' then return 1.1 end
+	if name == 'cascade' then return 0.5 + L * 0.06 end
 end
 
 local function cells_of(name, M, s, f)
@@ -263,6 +282,79 @@ local function cells_of(name, M, s, f)
 			if k < 4 then return { DROPS[k + 1], 0.7 } end
 			return { ch, 1 }
 		end)
+	elseif name == 'redact' then
+		each(function(i, ch)
+			if ch == ' ' then return { ' ', 1 } end
+			if s > 0.15 + i * 0.08 then return { ch, 1 } end
+			return { '█', 1 }
+		end)
+	elseif name == 'spark' then
+		each(function(i, ch)
+			if ch == ' ' then
+				if s > i * 0.06 then return { ' ', 1 } end
+				return nil
+			end
+			local k = floor((s - i * 0.06) / 0.1)
+			if k < 0 then return nil end
+			if k == 0 then return { '·', 0.4 } end
+			if k == 1 then return { '✧', 0.7 } end
+			if k == 2 then return { '✦', 1 } end
+			return { ch, 1 }
+		end)
+	elseif name == 'mirror' then
+		if s >= 0.7 then
+			put(0, M)
+		else
+			local n = min(L, ceil(clamp(s / 0.7) * L))
+			local rev = {}
+			for i = 1, n do rev[i] = M[n - i + 1] end
+			put(0, rev, 0.6)
+		end
+	elseif name == 'ticker' then
+		local x = L - floor(clamp(s / 1.2) * L)
+		if x > 0 then
+			local dots = {}
+			for i = 1, x do dots[i] = '·' end
+			put(0, dots, 0.35)
+		end
+		put(x, M)
+	elseif name == 'spell' then
+		local band = shr(f, 1)
+		each(function(i, ch)
+			if s > 0.2 + i * 0.07 then return { ch, 1 } end
+			if ch == ' ' or #ch ~= 1 then return { ch, 1 } end
+			local b = byte(ch)
+			if b >= 48 and b <= 57 then
+				local at = min(9, floor(hash(i, band) * 10))
+				return { NUM:sub(at + 1, at + 1), 0.55 }
+			end
+			if (b >= 65 and b <= 90) or (b >= 97 and b <= 122) then
+				local at = min(25, floor(hash(i, band) * 26))
+				local g = ABC:sub(at + 1, at + 1)
+				if b <= 90 then g = upper_char(g) end
+				return { g, 0.55 }
+			end
+			return { ch, 1 }
+		end)
+	elseif name == 'ghost' then
+		local v = clamp(s / 0.9)
+		local tone = ceil(v * 5) / 5
+		put(0, M, tone)
+	elseif name == 'beacon' then
+		local width = max(1, floor(L / 4))
+		local x = floor(clamp(s / 0.9) * (L + width)) - width
+		each(function(i, ch)
+			if i >= x and i < x + width then return { ch, 'inv' } end
+			return { ch, 1 }
+		end)
+	elseif name == 'cascade' then
+		each(function(i, ch)
+			if ch == ' ' then return nil end
+			local k = floor((s - i * 0.06) / 0.1)
+			if k < 0 then return nil end
+			if k < 4 then return { DROPS[k + 1], 0.65 } end
+			return { ch, 1 }
+		end)
 	end
 
 	local cells = {}
@@ -280,7 +372,7 @@ local function cells(name, text, at, tick)
 	return cells_of(name, codepoints(tostring(text)), at, tick)
 end
 
--- Twelve rows at frame tick f. The clock is the same integer the video steps.
+-- One row per effect at frame tick f. The clock is the same integer the video steps.
 local function demo(frame, text)
 	local f = frame
 	local M = codepoints(text)

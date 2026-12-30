@@ -1,6 +1,7 @@
 -- Spinner frames for nxtui.
 -- Copyright (c) Sindre Sorhus. MIT license.
 -- Frames from https://github.com/sindresorhus/cli-spinners
+-- Names after `done` are original to lua-nxterm.
 -- Each spinner is { interval = milliseconds, frames = { glyph, ... } }.
 
 local names = {
@@ -120,6 +121,26 @@ local names = {
 	'doubleChecking',
 	'listening',
 	'done',
+	'orbit',
+	'meter',
+	'rise',
+	'shades',
+	'pies',
+	'square_fill',
+	'pips',
+	'notes',
+	'spark',
+	'triangles',
+	'cardinal',
+	'double_arrow',
+	'scan',
+	'pendulum',
+	'eq',
+	'comet',
+	'hex',
+	'chess',
+	'braille_rise',
+	'slash_run',
 }
 
 local frames = {
@@ -2270,6 +2291,240 @@ local frames = {
 		interval = 1000,
 		frames = {
 			'✔',
+		},
+	},
+	orbit = {
+		interval = 80,
+		frames = {
+			'◜',
+			'◝',
+			'◞',
+			'◟',
+		},
+	},
+	meter = {
+		interval = 80,
+		frames = {
+			'▏',
+			'▎',
+			'▍',
+			'▌',
+			'▋',
+			'▊',
+			'▉',
+			'█',
+			'▉',
+			'▊',
+			'▋',
+			'▌',
+			'▍',
+			'▎',
+		},
+	},
+	rise = {
+		interval = 80,
+		frames = {
+			'▁',
+			'▂',
+			'▃',
+			'▄',
+			'▅',
+			'▆',
+			'▇',
+			'█',
+			'▇',
+			'▆',
+			'▅',
+			'▄',
+			'▃',
+			'▂',
+		},
+	},
+	shades = {
+		interval = 100,
+		frames = {
+			'░',
+			'▒',
+			'▓',
+			'█',
+			'▓',
+			'▒',
+		},
+	},
+	pies = {
+		interval = 120,
+		frames = {
+			'○',
+			'◔',
+			'◑',
+			'◕',
+			'●',
+			'◕',
+			'◑',
+			'◔',
+		},
+	},
+	square_fill = {
+		interval = 120,
+		frames = {
+			'□',
+			'◱',
+			'◧',
+			'▣',
+			'■',
+		},
+	},
+	pips = {
+		interval = 140,
+		frames = {
+			'⚀',
+			'⚁',
+			'⚂',
+			'⚃',
+			'⚄',
+			'⚅',
+		},
+	},
+	notes = {
+		interval = 120,
+		frames = {
+			'♩',
+			'♪',
+			'♫',
+			'♬',
+			'♪',
+		},
+	},
+	spark = {
+		interval = 80,
+		frames = {
+			'·',
+			'✧',
+			'✦',
+			'✶',
+			'✦',
+			'✧',
+		},
+	},
+	triangles = {
+		interval = 100,
+		frames = {
+			'△',
+			'▷',
+			'▽',
+			'◁',
+		},
+	},
+	cardinal = {
+		interval = 100,
+		frames = {
+			'←',
+			'↑',
+			'→',
+			'↓',
+		},
+	},
+	double_arrow = {
+		interval = 100,
+		frames = {
+			'⇐',
+			'⇑',
+			'⇒',
+			'⇓',
+		},
+	},
+	scan = {
+		interval = 80,
+		frames = {
+			'·   ',
+			' ·  ',
+			'  · ',
+			'   ·',
+			'  · ',
+			' ·  ',
+		},
+	},
+	pendulum = {
+		interval = 90,
+		frames = {
+			' |',
+			' /',
+			' -',
+			' \\',
+		},
+	},
+	eq = {
+		interval = 80,
+		frames = {
+			'[    ]',
+			'[=   ]',
+			'[==  ]',
+			'[=== ]',
+			'[====]',
+			'[=== ]',
+			'[==  ]',
+			'[=   ]',
+		},
+	},
+	comet = {
+		interval = 80,
+		frames = {
+			'*---',
+			'-*--',
+			'--*-',
+			'---*',
+			'--*-',
+			'-*--',
+		},
+	},
+	hex = {
+		interval = 160,
+		frames = {
+			'⬡',
+			'⬢',
+		},
+	},
+	chess = {
+		interval = 140,
+		frames = {
+			'♔',
+			'♕',
+			'♖',
+			'♗',
+			'♘',
+			'♙',
+		},
+	},
+	braille_rise = {
+		interval = 80,
+		frames = {
+			'⠁',
+			'⠉',
+			'⠋',
+			'⠛',
+			'⠟',
+			'⠿',
+			'⡿',
+			'⣿',
+			'⡿',
+			'⠿',
+			'⠟',
+			'⠛',
+			'⠋',
+			'⠉',
+		},
+	},
+	slash_run = {
+		interval = 80,
+		frames = {
+			'|/__',
+			'_|/_',
+			'__-_',
+			'___\\',
+			'__\\|',
+			'_-/_',
+			'-___',
+			'/___',
 		},
 	},
 }

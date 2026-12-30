@@ -54,7 +54,7 @@ No ncurses. No C bindings. Just escape sequences that work on xterm-compatible t
 | **Mouse** | normal tracking + SGR reporting |
 | **OSC** | title, hyperlinks (OSC 8), cwd (OSC 7), progress bar (OSC 9;4), bell |
 | **Environment** | respects [`NO_COLOR`](https://no-color.org/); runtime `nxterm.strip = true` |
-| **nxtui** | panels, box drawing, colored table dump, [cli-spinners](https://github.com/sindresorhus/cli-spinners), [cli-kit bars](https://github.com/benjilx/cli-kit/blob/main/bars.js), [cli-kit charts](https://github.com/benjilx/cli-kit/blob/main/charts.js), [cli-kit text effects](https://github.com/benjilx/cli-kit/blob/main/print.js) |
+| **nxtui** | panels, box drawing, colored table dump, [cli-spinners](https://github.com/sindresorhus/cli-spinners), [cli-kit bars](https://github.com/benjilx/cli-kit/blob/main/bars.js), [cli-kit window edge](https://github.com/benjilx/cli-kit/blob/main/border.js), [cli-kit charts](https://github.com/benjilx/cli-kit/blob/main/charts.js), [cli-kit text effects](https://github.com/benjilx/cli-kit/blob/main/print.js) |
 
 ---
 
@@ -74,7 +74,7 @@ cd lua-nxterm
 luarocks make rockspecs/lua-nxterm-0.4.0-1.rockspec
 ```
 
-Or vendor the files next to your script. `nxterm.lua` is enough for colors and cursor control. Add `nxtui.lua` with `nxtui_spinners.lua` for spinners, `nxtui_bars.lua` for progress bars, `nxtui_charts.lua` for the six charts, and `nxtui_prints.lua` for the twelve text effects.
+Or vendor the files next to your script. `nxterm.lua` is enough for colors and cursor control. Add `nxtui.lua` with `nxtui_spinners.lua` for spinners, `nxtui_bars.lua` for progress bars, `nxtui_border.lua` for the window-edge frame, `nxtui_charts.lua` for the six charts, and `nxtui_prints.lua` for the text effects.
 
 ```text
 your-app/
@@ -82,6 +82,7 @@ your-app/
   nxtui.lua
   nxtui_spinners.lua
   nxtui_bars.lua
+  nxtui_border.lua
   nxtui_charts.lua
   nxtui_prints.lua
   main.lua
@@ -100,7 +101,7 @@ Runnable examples live in [`examples/`](examples/):
 ```sh
 lua examples/basic.lua       # colors and links
 lua examples/nxtui.lua       # one screen per nxtui function
-lua examples/demo.lua        # colors, a few bars, six charts, twelve text effects, then all 116 spinners
+lua examples/demo.lua        # colors, a few bars, the window edge, six charts, the text effects, then all 136 spinners
 lua examples/showcase.lua    # animated truecolor patterns
 ```
 
@@ -425,7 +426,7 @@ local spin = nxtui.spinner({ name = 'dots', text = 'loading', color = 'cyan' })
 io.write(spin:render())
 ```
 
-Panels, `draw.rect` / `hline` / `vline`, `dump` / `print_table`, and the spinner all return strings (except `print_table`, which writes). A border is `0` (no box), a name from `nxtui.borders` (`'light'`, `'rounded'`, `'ascii'`, `'heavy'`, and the rest), or one of those glyph rows. Spinner frames are the MIT [cli-spinners](https://github.com/sindresorhus/cli-spinners) set in `nxtui_spinners.lua` (`nxtui.spinner`, 116 names). Bars are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set (`nxtui.bar`, 52 names). Charts are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/charts.js) set (`nxtui.chart`, six drawings, plus `nxtui.chart_demo`). Text effects are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/print.js) set (`nxtui.print`, twelve effects, plus `nxtui.print_demo`). The full contract, border styles, and the line-ownership rule for `render` are in [`docs/nxtui.md`](docs/nxtui.md).
+Panels, `draw.rect` / `hline` / `vline` / `line` / `circle` / `eclipse` / `fill` / `clear`, `dump` / `print_table`, and the spinner all return strings (except `print_table`, which writes). A border is `0` (no box), a name from `nxtui.borders` (`'light'`, `'rounded'`, `'ascii'`, `'heavy'`, and the rest), or one of those glyph rows. Spinner frames are the MIT [cli-spinners](https://github.com/sindresorhus/cli-spinners) set plus 20 original names in `nxtui_spinners.lua` (`nxtui.spinner`, 136 names). Bars are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set plus 12 ink drawers (`nxtui.bar`, 64 names). Charts are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/charts.js) set (`nxtui.chart`, six drawings, plus `nxtui.chart_demo`). Text effects are the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/print.js) set plus eight original effects (`nxtui.print`, 20 effects, plus `nxtui.print_demo`). The window edge is the MIT [cli-kit](https://github.com/benjilx/cli-kit/blob/main/border.js) frame (`nxtui.border`, plus `nxtui.border_demo`). The full contract, border styles, and the line-ownership rule for `render` are in [`docs/nxtui.md`](docs/nxtui.md).
 
 ```sh
 lua examples/nxtui.lua
@@ -513,7 +514,7 @@ return require('nxterm')
 
 ```sh
 lua tests/test.lua                      # nxterm, any of lua5.1 … lua5.4, luajit
-lua tests/test_nxtui.lua                # panels, drawing, dump, spinners, bars, charts, text effects
+lua tests/test_nxtui.lua                # panels, drawing, dump, spinners, bars, window edge, charts, text effects
 lua tests/test_ansicolors_compat.lua    # comparison with ansicolors (luarocks install ansicolors)
 luarocks test                           # test.lua and test_nxtui.lua
 ```
@@ -524,7 +525,7 @@ luarocks test                           # test.lua and test_nxtui.lua
 
 ### 0.4.0
 
-- `nxtui` ships with the rock: panels, box drawing, a colored table dump, and spinners from [cli-spinners](https://github.com/sindresorhus/cli-spinners) (Sindre Sorhus, MIT) in `nxtui_spinners.lua`. Progress bars are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set in `nxtui_bars.lua` (Ben Gordon, MIT). Charts are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/charts.js) set in `nxtui_charts.lua` (Ben Gordon, MIT): line, columns, candles, heat, bars, and ring. Text effects are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/print.js) set in `nxtui_prints.lua` (Ben Gordon, MIT): typewriter, flip, decode, slide, unfold, squeeze, wave, fade, highlight, shuffle, glitch, and rain.
+- `nxtui` ships with the rock: panels, box drawing, a colored table dump, and spinners from [cli-spinners](https://github.com/sindresorhus/cli-spinners) (Sindre Sorhus, MIT) in `nxtui_spinners.lua`. Progress bars are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/bars.js) set in `nxtui_bars.lua` (Ben Gordon, MIT). Charts are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/charts.js) set in `nxtui_charts.lua` (Ben Gordon, MIT): line, columns, candles, heat, bars, and ring. Text effects are the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/print.js) set in `nxtui_prints.lua` (Ben Gordon, MIT): typewriter, flip, decode, slide, unfold, squeeze, wave, fade, highlight, shuffle, glitch, and rain. The window edge is the [cli-kit](https://github.com/benjilx/cli-kit/blob/main/border.js) frame in `nxtui_border.lua` (Ben Gordon, MIT).
 - nxterm escape sequences are unchanged.
 
 ### 0.3.1
